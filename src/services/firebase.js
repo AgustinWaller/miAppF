@@ -1,7 +1,12 @@
 import Constants from "expo-constants";
 import { initializeApp, getApps } from "firebase/app";
 import { getFirestore } from "firebase/firestore";
-import { getAuth } from "firebase/auth";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import {
+  getAuth,
+  getReactNativePersistence,
+  initializeAuth,
+} from "firebase/auth";
 import { getStorage } from "firebase/storage";
 
 const extraFirebase = Constants?.expoConfig?.extra?.firebase ?? {};
@@ -24,6 +29,19 @@ if (!firebaseConfig.projectId) {
 
 const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
 
+const initializeAppAuth = () => {
+  try {
+    return initializeAuth(app, {
+      persistence: getReactNativePersistence(AsyncStorage),
+    });
+  } catch (error) {
+    if (error?.code === "auth/already-initialized") {
+      return getAuth(app);
+    }
+    throw error;
+  }
+};
+
 export const db = getFirestore(app);
-export const auth = getAuth(app);
+export const auth = initializeAppAuth();
 export const storage = getStorage(app);

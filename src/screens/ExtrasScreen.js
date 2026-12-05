@@ -8,8 +8,8 @@ import {
   ActivityIndicator,
   ScrollView,
   Image,
-  Share,
 } from "react-native";
+import { shareContent } from "../utils/share";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import {
@@ -95,7 +95,7 @@ async function shareRanking(title, items) {
     .map((item, idx) => `${idx + 1}. ${item.label || item.nombre} ${item.extra || ""}`.trim())
     .join("\n");
   try {
-    await Share.share({
+    await shareContent({
       title,
       message: `${title}\n${body}`,
     });
@@ -314,12 +314,22 @@ export default function ExtrasScreen() {
       //
       const scorerTotals = {};
       matchesList.forEach((match) => {
+        if (!match.hasResult) return;
         const eventos = match.eventos || match.evento || [];
         eventos.forEach((ev) => {
           const tipo = String(ev?.tipo || ev?.type || "").toLowerCase();
           const isGol = tipo.includes("gol") || tipo === "gol" || tipo.startsWith("gol");
-          const jugadorId = ev.jugadorId || ev.jugador || ev.playerId || ev.player || "";
-          if (isGol && jugadorId) scorerTotals[jugadorId] = (scorerTotals[jugadorId] || 0) + 1;
+          const jugadorId = String(ev.jugadorId || ev.jugador || ev.playerId || ev.player || "");
+          if (!isGol || ev?.autogol === true || !jugadorId) return;
+          const player = playersMap.get(jugadorId);
+          if (!player) return;
+          const playerTeamId = normalizeKey(player.teamId || player.team_id || "");
+          const localId = normalizeKey(match.localId || match.local || "");
+          const visitanteId = normalizeKey(match.visitanteId || match.visitante || "");
+          if (ev.golLocal === true && (ev.golVisitante === true || playerTeamId !== localId)) return;
+          if (ev.golVisitante === true && playerTeamId !== visitanteId) return;
+          if (ev.golLocal !== true && ev.golVisitante !== true && playerTeamId !== localId && playerTeamId !== visitanteId) return;
+          scorerTotals[jugadorId] = (scorerTotals[jugadorId] || 0) + 1;
         });
       });
 

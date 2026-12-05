@@ -1,9 +1,12 @@
 import {
   doc,
+  getDocs,
   getDoc,
   onSnapshot,
   serverTimestamp,
   setDoc,
+  updateDoc,
+  collection,
 } from "firebase/firestore";
 import {
   getDownloadURL,
@@ -43,13 +46,31 @@ export async function saveProfile(uid, payload) {
   );
 }
 
+export async function listProfiles() {
+  const snap = await getDocs(collection(db, COLLECTION));
+  return snap.docs
+    .map((item) => ({ id: item.id, ...item.data() }))
+    .sort((a, b) => String(a.displayName || a.email || "").localeCompare(String(b.displayName || b.email || "")));
+}
+
+export async function setProfileRole(uid, role) {
+  if (!uid) throw new Error("Falta identificar el usuario.");
+  if (!["usuario", "corresponsal", "admin"].includes(role)) {
+    throw new Error("El rol indicado no es válido.");
+  }
+  await updateDoc(profileDoc(uid), { role, roleUpdatedAt: serverTimestamp() });
+}
+
 export async function uploadProfilePhoto(uid, localUri) {
   if (!uid || !localUri) return null;
   const storageRef = ref(storage, `profiles/${uid}.jpg`);
   try {
     console.log("upload start", uid, localUri);
     const response = await fetch(localUri);
+    if (!response.ok) throw new Error("No se pudo leer la foto seleccionada.");
     const blob = await response.blob();
+    if (!blob.type.startsWith("image/")) throw new Error("Elegí un archivo de imagen.");
+    if (blob.size >= 5 * 1024 * 1024) throw new Error("La foto debe pesar menos de 5 MB.");
     console.log("upload blob", { size: blob.size, type: blob.type });
     await uploadBytes(storageRef, blob, {
       contentType: blob.type || "image/jpeg",

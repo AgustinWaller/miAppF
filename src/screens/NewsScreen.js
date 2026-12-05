@@ -9,8 +9,10 @@ import {
   ActivityIndicator,
   Modal,
   Switch,
-  Share,
+  Platform,
 } from "react-native";
+import { shareContent } from "../utils/share";
+import { showMessage } from "../utils/userMessage";
 import { getNewsByDivision } from "../services/news";
 import { APP_COLORS } from "../theme/colors";
 import { TEAMS_MAP } from "../data/teamsMap";
@@ -105,10 +107,10 @@ export default function NewsScreen({ route, navigation }) {
     const messageParts = [title];
     if (meta) messageParts.push(meta);
     if (snippet) messageParts.push(snippet);
-    Share.share({
+    shareContent({
       title,
       message: messageParts.join("\n"),
-    });
+    }).catch(() => showMessage("Error", "No se pudo compartir la noticia."));
   }, []);
 
   const load = useCallback(async () => {
@@ -187,16 +189,14 @@ export default function NewsScreen({ route, navigation }) {
     <View style={styles.container}>
       <View style={styles.headerRow}>
         <Text style={styles.screenTitle}>Noticias</Text>
-        <TouchableOpacity
+        {Platform.OS !== "web" && <TouchableOpacity
           style={styles.notificationButton}
           onPress={() => setPrefsVisible(true)}
           accessibilityLabel="Preferencias de notificaciones"
         >
           <Text style={styles.notificationIcon}>🔔</Text>
-        </TouchableOpacity>
+        </TouchableOpacity>}
       </View>
-      <Text style={styles.debug}>Noticias totales: {filteredItems.length}</Text>
-
       {normalizedTeamFilter ? (
         <View style={styles.filterBanner}>
           <Text style={styles.filterText}>
@@ -220,9 +220,9 @@ export default function NewsScreen({ route, navigation }) {
           data={filteredItems}
           keyExtractor={(item) => item.id}
           contentContainerStyle={{ paddingBottom: 24 }}
-          renderItem={({ item }) => (
+          renderItem={({ item, index }) => (
             <TouchableOpacity
-              style={styles.card}
+              style={[styles.card, index === 0 && styles.featuredCard]}
               onPress={() => navigation.navigate("NewsDetail", { news: item })}
             >
               <View style={styles.cardHeader}>
@@ -239,9 +239,10 @@ export default function NewsScreen({ route, navigation }) {
                   <Text style={styles.cardShareText}>Compartir</Text>
                 </TouchableOpacity>
               </View>
-              <Text style={styles.date}>{item.date_iso}</Text>
+              <Text style={styles.date}>{index === 0 ? "DESTACADA · " : ""}{item.date_iso}</Text>
               {item.teamName ? <Text style={styles.teamChip}>{item.teamName}</Text> : null}
-              {item.image_url ? <Image source={{ uri: item.image_url }} style={styles.image} /> : null}
+              {item.image_url ? <Image source={{ uri: item.image_url }} style={[styles.image, index === 0 && styles.featuredImage]} /> : null}
+              {item.body ? <Text style={styles.body} numberOfLines={index === 0 ? 3 : 2}>{item.body}</Text> : null}
             </TouchableOpacity>
           )}
           ListEmptyComponent={
@@ -333,6 +334,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: APP_COLORS.cielo,
   },
+  featuredCard: { borderColor: "#a8cdaa", borderWidth: 1.5, padding: 18 },
   cardHeader: {
     flexDirection: "row",
     alignItems: "flex-start",
@@ -361,10 +363,10 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     marginBottom: 8,
   },
-  image: { width: "100%", height: 180, borderRadius: 12, marginBottom: 8, backgroundColor: APP_COLORS.cielo },
+  image: { width: "100%", height: 150, borderRadius: 12, marginBottom: 8, backgroundColor: APP_COLORS.cielo },
+  featuredImage: { height: 210 },
   body: { fontSize: 14, color: APP_COLORS.texto },
   empty: { textAlign: "center", marginTop: 40, color: APP_COLORS.texto },
-  debug: { color: "#777", marginBottom: 4 },
   modalOverlay: {
     flex: 1,
     backgroundColor: "rgba(0,0,0,0.4)",

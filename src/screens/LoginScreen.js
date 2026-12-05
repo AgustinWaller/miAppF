@@ -12,8 +12,24 @@ import {
 import { auth } from "../services/firebase";
 import { signInWithEmailAndPassword, createUserWithEmailAndPassword } from "firebase/auth";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import InstallAppButton from "../components/InstallAppButton";
 
 const REMEMBERED_EMAIL_KEY = "app.rememberedEmail";
+
+function loginError(error) {
+  switch (error?.code) {
+    case "auth/invalid-email": return "Revisá el formato del correo electrónico.";
+    case "auth/invalid-credential":
+    case "auth/wrong-password":
+    case "auth/user-not-found": return "El correo o la contraseña son incorrectos.";
+    case "auth/email-already-in-use": return "Ya existe una cuenta con ese correo. Iniciá sesión.";
+    case "auth/weak-password": return "La contraseña debe tener al menos 6 caracteres.";
+    case "auth/too-many-requests": return "Se hicieron demasiados intentos. Esperá unos minutos y probá de nuevo.";
+    case "auth/network-request-failed": return "No pudimos conectarnos. Revisá tu conexión a internet.";
+    case "auth/operation-not-allowed": return "El ingreso con correo todavía no está habilitado en Firebase.";
+    default: return "No se pudo ingresar. Intentá de nuevo.";
+  }
+}
 
 export default function LoginScreen() {
   const [email, setEmail] = useState("");
@@ -44,9 +60,9 @@ export default function LoginScreen() {
 
     try {
       if (registerMode) {
-        await createUserWithEmailAndPassword(auth, email, password);
+        await createUserWithEmailAndPassword(auth, email.trim(), password);
       } else {
-        await signInWithEmailAndPassword(auth, email, password);
+        await signInWithEmailAndPassword(auth, email.trim(), password);
       }
 
       if (rememberMe && email) {
@@ -55,7 +71,7 @@ export default function LoginScreen() {
         await AsyncStorage.removeItem(REMEMBERED_EMAIL_KEY);
       }
     } catch (err) {
-      setErrorMsg(err.message);
+      setErrorMsg(loginError(err));
     } finally {
       setLoading(false);
     }
@@ -118,6 +134,7 @@ export default function LoginScreen() {
                 : "¿No tenés cuenta? Crear una"}
             </Text>
           </TouchableOpacity>
+          <InstallAppButton />
         </View>
       </View>
     </ImageBackground>

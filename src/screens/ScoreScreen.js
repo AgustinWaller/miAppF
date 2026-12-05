@@ -5,11 +5,8 @@ import {
   ScrollView,
   StyleSheet,
   TouchableOpacity,
-  TextInput,
   Image,
   ActivityIndicator,
-  Alert,
-  Share,
   KeyboardAvoidingView,
   Platform,
 } from "react-native";
@@ -19,11 +16,14 @@ import Constants from "expo-constants";
 import { LinearGradient } from "expo-linear-gradient";
 import { captureRef } from "react-native-view-shot";
 import { APP_COLORS } from "../theme/colors";
+import CommentThread from "../components/CommentThread";
 import { auth } from "../services/firebase";
 import { listenProfile } from "../services/profile";
 import { listenMatchComments, addMatchComment } from "../services/comments";
-import { safeImage, FALLBACK_PLAYER, FALLBACK_TEAM } from "../utils/images";
+import { safeImage, FALLBACK_TEAM } from "../utils/images";
 import { getTeamsByDivision } from "../services/teams";
+import { showMessage } from "../utils/userMessage";
+import { shareContent } from "../utils/share";
 
 const normalizeKey = (value) => {
   const raw = String(value || "");
@@ -41,6 +41,7 @@ export default function ScoreScreen({ route }) {
   const [user, setUser] = useState(() => auth.currentUser);
   const [profile, setProfile] = useState(null);
   const [comments, setComments] = useState([]);
+  const [commentsError, setCommentsError] = useState(false);
   const [commentText, setCommentText] = useState("");
   const [sending, setSending] = useState(false);
   const [teamDocs, setTeamDocs] = useState([]);
@@ -49,7 +50,7 @@ export default function ScoreScreen({ route }) {
   const [sharing, setSharing] = useState(false);
 
   const appName = Constants.expoConfig?.name || "MiAppF";
-  const shareLink = Constants.expoConfig?.extra?.shareLink || "https://miappf.com";
+  const shareLink = Constants.expoConfig?.extra?.shareLink || (Platform.OS === "web" ? window.location.origin : "");
 
   const playerMap = useMemo(() => {
     return new Map(
@@ -78,7 +79,8 @@ export default function ScoreScreen({ route }) {
 
   useEffect(() => {
     if (!match?.id) return;
-    return listenMatchComments(match.id, (rows) => setComments(rows));
+    setCommentsError(false);
+    return listenMatchComments(match.id, (rows) => setComments(rows), () => setCommentsError(true));
   }, [match?.id]);
 
   useEffect(() => {
@@ -202,15 +204,12 @@ export default function ScoreScreen({ route }) {
       event.descripcion,
       event.detalle,
       event.texto,
-      candidateIds.find((c) => c != null) || "",
+      pid || "",
     ];
     const fallback = textCandidates.find((value) => value && String(value).trim().length);
     const cleaned = cleanGoalText(fallback || "");
     return cleaned || "Gol";
   };
-  const commentAvatar = safeImage(profile?.photoUrl || user?.photoURL || "", {
-    uri: FALLBACK_PLAYER,
-  });
 
   const processedEvents = useMemo(() => {
     const events = Array.isArray(match.eventos) ? match.eventos : [];
@@ -230,13 +229,11 @@ export default function ScoreScreen({ route }) {
       }
 
       let teamSide = null;
-      if (teamKey) {
+      if (item.golLocal === true) teamSide = "local";
+      else if (item.golVisitante === true) teamSide = "visitante";
+      else if (teamKey) {
         if (localKeywords.includes(teamKey)) teamSide = "local";
         else if (visitanteKeywords.includes(teamKey)) teamSide = "visitante";
-      }
-      if (!teamSide) {
-        if (item.golLocal === true) teamSide = "local";
-        else if (item.golVisitante === true) teamSide = "visitante";
       }
       if (!teamSide && playerTeamId) {
         const normalizedPlayerTeam = normalizeKey(playerTeamId);
@@ -294,11 +291,12 @@ export default function ScoreScreen({ route }) {
     const isGoal = type.toLowerCase().includes("gol");
     const minute = item.minuto || item.minute || item.time || "";
     const playerLabel = getNombreJugador(item);
+    const eventPlayerLabel = item.autogol === true ? `${playerLabel} (autogol)` : playerLabel;
     const teamSide = processedEvents[index]?.teamSide || null;
 
     if (isGoal && (teamSide === "local" || teamSide === "visitante")) {
       const isLocalEvent = teamSide === "local";
-      const gradientColors = isLocalEvent ? ["#0B4FA7", "#042C63"] : ["#042C63", "#0B4FA7"];
+      const gradientColors = isLocalEvent ? ["#246047", "#113e2d"] : ["#113e2d", "#246047"];
       return (
         <LinearGradient
           key={`${match.id}-ev-${index}`}
@@ -311,14 +309,14 @@ export default function ScoreScreen({ route }) {
             <>
               <Ionicons name="football" size={20} color="#fff" style={styles.goalIconLeft} />
               <View style={styles.goalInfo}>
-                <Text style={styles.goalPlayer}>{playerLabel}</Text>
+                <Text style={styles.goalPlayer}>{eventPlayerLabel}</Text>
                 {minute ? <Text style={styles.goalMinute}>{minute}'</Text> : null}
               </View>
             </>
           ) : (
             <>
               <View style={[styles.goalInfo, styles.goalInfoRight]}>
-                <Text style={[styles.goalPlayer, styles.goalPlayerRight]}>{playerLabel}</Text>
+                <Text style={[styles.goalPlayer, styles.goalPlayerRight]}>{eventPlayerLabel}</Text>
                 {minute ? <Text style={styles.goalMinute}>{minute}'</Text> : null}
               </View>
               <Ionicons name="football" size={20} color="#fff" style={styles.goalIconRight} />
@@ -352,24 +350,23 @@ export default function ScoreScreen({ route }) {
     const body = commentText.trim();
     if (!body) return;
     if (!match?.id || !user?.uid) {
-      Alert.alert("Sesion requerida", "Inicia sesion nuevamente para comentar.");
+      showMessage("Sesión requerida", "Iniciá sesión nuevamente para comentar.");
       return;
     }
     setSending(true);
     try {
-      const displayName = profile?.displayName || user.displayName || user.email || "Hincha";
+      const displayName = profile?.displayName || user.displayName || "Hincha";
       await addMatchComment({
         matchId: match.id,
         text: body,
         userId: user.uid,
         displayName,
-        email: user.email || "",
         photoUrl: profile?.photoUrl || user.photoURL || "",
         division,
       });
       setCommentText("");
     } catch (err) {
-      Alert.alert("Error", err?.message || "No se pudo enviar el comentario.");
+      showMessage("Error", err?.message || "No se pudo enviar el comentario.");
     } finally {
       setSending(false);
     }
@@ -380,7 +377,7 @@ export default function ScoreScreen({ route }) {
       <View style={styles.scoreWrapper}>
         <View ref={shareCardRef} collapsable={false}>
           <LinearGradient
-            colors={["#042C63", "#0B4FA7"]}
+            colors={["#113e2d", "#246047"]}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 0 }}
             style={styles.scoreCard}
@@ -388,8 +385,8 @@ export default function ScoreScreen({ route }) {
             <Text style={styles.scoreLeague}>{appName}</Text>
             <View style={styles.scoreRow}>
               <View style={styles.scoreTeamLeft}>
-                <Image source={localLogo} style={styles.scoreLogo} />
-                <Text style={styles.scoreTeamName} numberOfLines={1}>
+                <Image source={localLogo} resizeMode="contain" style={styles.scoreLogo} />
+                <Text style={styles.scoreTeamName} numberOfLines={2}>
                   {local}
                 </Text>
               </View>
@@ -399,10 +396,10 @@ export default function ScoreScreen({ route }) {
                 <Text style={styles.scoreNumber}>{match.golesVisitante ?? "-"}</Text>
               </View>
               <View style={styles.scoreTeamRight}>
-                <Text style={[styles.scoreTeamName, { textAlign: "right" }]} numberOfLines={1}>
+                <Text style={[styles.scoreTeamName, { textAlign: "right" }]} numberOfLines={2}>
                   {visitante}
                 </Text>
-                <Image source={visitanteLogo} style={styles.scoreLogo} />
+                <Image source={visitanteLogo} resizeMode="contain" style={styles.scoreLogo} />
               </View>
             </View>
             {match.fechaCalendario ? (
@@ -427,7 +424,7 @@ export default function ScoreScreen({ route }) {
       </View>
 
       <LinearGradient
-        colors={["#0B2748", "#155E30"]}
+        colors={["#113e2d", "#155E30"]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 0 }}
         style={styles.eventsBanner}
@@ -441,80 +438,29 @@ export default function ScoreScreen({ route }) {
   );
 
   const footerComponent = (
-    <View style={styles.commentsSection}>
-      <Text style={styles.subtitle}>Comentarios</Text>
-      {comments.length ? (
-        comments.map((comment) => (
-          <View key={comment.id} style={styles.commentCard}>
-            <Image
-              source={safeImage(comment.photoUrl, { uri: FALLBACK_PLAYER })}
-              style={styles.commentAvatar}
-            />
-            <View style={{ flex: 1 }}>
-              <View style={styles.commentHeader}>
-                <Text style={styles.commentAuthor}>{comment.displayName || "Hincha"}</Text>
-                {comment.email ? <Text style={styles.commentEmail}>{comment.email}</Text> : null}
-              </View>
-              <Text style={styles.commentDate}>{formatCommentDate(comment.createdAt)}</Text>
-              <Text style={styles.commentBody}>{comment.body}</Text>
-            </View>
-          </View>
-        ))
-      ) : (
-        <Text style={styles.empty}>Todavia no hay comentarios. Se el primero!</Text>
-      )}
-
-      <View style={styles.commentComposer}>
-        <Image source={commentAvatar} style={styles.commentComposerAvatar} />
-        <TextInput
-          style={styles.commentInput}
-          placeholder="Escribe tu mensaje..."
-          placeholderTextColor="#9db09d"
-          multiline
-          numberOfLines={3}
-          value={commentText}
-          onChangeText={setCommentText}
-        />
-      </View>
-      <TouchableOpacity
-        style={[
-          styles.commentButton,
-          (!commentText.trim() || sending) && styles.commentButtonDisabled,
-        ]}
-        onPress={handleSend}
-        disabled={!commentText.trim() || sending}
-      >
-        {sending ? (
-          <ActivityIndicator color="#fff" />
-        ) : (
-          <Text style={styles.commentButtonText}>Enviar comentario</Text>
-        )}
-      </TouchableOpacity>
-      <Text style={styles.commentLegal}>
-        Mostramos tu nombre y email para identificar cada comentario.
-      </Text>
-    </View>
+    <CommentThread comments={comments} error={commentsError} signedIn={!!user?.uid} value={commentText} onChange={setCommentText}
+      onSend={handleSend} sending={sending} targetId={match.id} formatDate={formatCommentDate} />
   );
 
   async function handleShareScore() {
     if (!shareCardRef.current) return;
     try {
       setSharing(true);
-      const uri = await captureRef(shareCardRef, {
+      const message = `${appName} - ${local} ${match.golesLocal ?? "-"} - ${
+        match.golesVisitante ?? "-"
+      } ${visitante}${shareLink ? `\n${shareLink}` : ""}`;
+      const uri = Platform.OS === "web" ? null : await captureRef(shareCardRef, {
         format: "png",
         quality: 0.92,
         result: "tmpfile",
       });
-      const message = `${appName} - ${local} ${match.golesLocal ?? "-"} - ${
-        match.golesVisitante ?? "-"
-      } ${visitante}\n${shareLink}`;
-      await Share.share({
+      await shareContent({
         title: `${local} vs ${visitante}`,
         message,
         url: uri,
       });
     } catch (err) {
-      Alert.alert("Error", "No pudimos compartir el resultado.");
+      showMessage("Error", "No pudimos compartir el resultado.");
     } finally {
       setSharing(false);
     }
@@ -546,7 +492,7 @@ export default function ScoreScreen({ route }) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, padding: 16, backgroundColor: APP_COLORS.fondo },
+  container: { flex: 1, width: "100%", alignSelf: "center", maxWidth: 820, padding: 16, backgroundColor: APP_COLORS.fondo },
   title: { fontSize: 20, fontWeight: "bold", marginBottom: 8, color: APP_COLORS.texto, textAlign: "center" },
   scoreWrapper: { marginBottom: 16 },
   scoreCard: {
@@ -562,7 +508,7 @@ const styles = StyleSheet.create({
   scoreTeamLeft: { width: "32%", alignItems: "flex-start" },
   scoreTeamRight: { width: "32%", alignItems: "flex-end" },
   scoreTeamName: { color: "#fff", fontWeight: "700", fontSize: 14 },
-  scoreLogo: { width: 54, height: 54, borderRadius: 27, marginBottom: 6, backgroundColor: "#1b376b" },
+  scoreLogo: { width: 54, height: 54, borderRadius: 27, marginBottom: 6, backgroundColor: "#fff" },
   scoreNumbers: {
     flexDirection: "row",
     alignItems: "center",
@@ -576,7 +522,7 @@ const styles = StyleSheet.create({
   },
   scoreNumber: { fontSize: 32, fontWeight: "800", color: "#fff" },
   scoreDash: { marginHorizontal: 8, fontSize: 22, fontWeight: "700", color: "#fff" },
-  scoreDate: { textAlign: "center", color: "#d8e6ff", marginTop: 8, fontWeight: "600" },
+  scoreDate: { textAlign: "center", color: "#deeadc", marginTop: 8, fontWeight: "600" },
   shareResultButton: {
     marginTop: 12,
     backgroundColor: APP_COLORS.campo,
@@ -638,53 +584,8 @@ const styles = StyleSheet.create({
   goalInfoRight: { alignItems: "flex-end" },
   goalPlayer: { color: "#fff", fontWeight: "700", fontSize: 15 },
   goalPlayerRight: { textAlign: "right" },
-  goalMinute: { color: "#d8e6ff", fontSize: 12 },
+  goalMinute: { color: "#deeadc", fontSize: 12 },
   empty: { textAlign: "center", color: APP_COLORS.texto, marginTop: 12 },
-  commentsSection: {
-    marginTop: 24,
-    padding: 12,
-    borderRadius: 16,
-    backgroundColor: APP_COLORS.blanco,
-    borderWidth: 1,
-    borderColor: APP_COLORS.cielo,
-    gap: 12,
-  },
-  commentCard: {
-    flexDirection: "row",
-    gap: 12,
-    paddingVertical: 8,
-    borderBottomWidth: 1,
-    borderColor: "#e0f2f1",
-  },
-  commentAvatar: { width: 48, height: 48, borderRadius: 24, backgroundColor: APP_COLORS.cielo },
-  commentHeader: { flexDirection: "row", flexWrap: "wrap", gap: 6, alignItems: "center" },
-  commentAuthor: { fontWeight: "700", color: APP_COLORS.texto },
-  commentEmail: { color: "#607d8b", fontSize: 12 },
-  commentDate: { color: "#607d8b", fontSize: 12, marginBottom: 2 },
-  commentBody: { color: APP_COLORS.texto },
-  commentComposer: { flexDirection: "row", gap: 12, alignItems: "flex-start" },
-  commentComposerAvatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: APP_COLORS.cielo },
-  commentInput: {
-    flex: 1,
-    minHeight: 60,
-    borderWidth: 1,
-    borderColor: APP_COLORS.cielo,
-    borderRadius: 12,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    textAlignVertical: "top",
-    color: APP_COLORS.texto,
-    backgroundColor: "#fff",
-  },
-  commentButton: {
-    backgroundColor: APP_COLORS.campo,
-    paddingVertical: 12,
-    borderRadius: 12,
-    alignItems: "center",
-  },
-  commentButtonDisabled: { opacity: 0.6 },
-  commentButtonText: { color: "#fff", fontWeight: "700" },
-  commentLegal: { fontSize: 12, color: "#607d8b", textAlign: "center" },
 });
 
 

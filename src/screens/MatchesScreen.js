@@ -1,37 +1,45 @@
 ﻿import React, { useEffect, useState, useMemo, useCallback } from "react";
-import { View, Text, FlatList, StyleSheet, TouchableOpacity, ActivityIndicator, Image } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
-import { getMatchesByDivision } from "../services/matches";
+import {
+  View,
+  Text,
+  FlatList,
+  StyleSheet,
+  TouchableOpacity,
+  ActivityIndicator,
+  Modal,
+  Pressable,
+  ScrollView,
+} from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import MatchCard, { scorerLabels } from "../components/MatchCard";
+import { useFocusEffect } from "@react-navigation/native";
+import { getMatchesByDivision, listenMatchesByDivision } from "../services/matches";
 import { APP_COLORS } from "../theme/colors";
 import { getPlayersByDivision } from "../services/players";
 import { getTeamsByDivision } from "../services/teams";
 import { safeImage, FALLBACK_TEAM } from "../utils/images";
 
-/** Convierte Timestamp/string a YYYY-MM-DD */
+/** Convierte Timestamp/string a DD/MM/YYYY */
 function fmtDate(x) {
   try {
     if (!x) return "";
-    if (typeof x === "string") return x;
+    if (typeof x === "string") {
+      const match = x.match(/^(\d{4})-(\d{2})-(\d{2})/);
+      if (match) return `${match[3]}/${match[2]}/${match[1]}`;
+      const alternate = x.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+      return alternate ? `${alternate[1].padStart(2, "0")}/${alternate[2].padStart(2, "0")}/${alternate[3]}` : "";
+    }
     if (x?.toDate) {
       const d = x.toDate();
       const y = d.getFullYear();
       const m = String(d.getMonth() + 1).padStart(2, "0");
       const dd = String(d.getDate()).padStart(2, "0");
-      return `${y}-${m}-${dd}`;
+      return `${dd}/${m}/${y}`;
     }
     return String(x);
   } catch {
     return "";
   }
-}
-
-/** Obtiene goleadores por lado a partir de eventos (si existen). */
-function getScorers(match, side /* 'local' | 'visitante' */) {
-  const arr = (match.eventos || []).filter((e) => e?.tipo === "gol");
-  return arr
-    .filter((e) => (side === "local" ? e?.golLocal === true : e?.golVisitante === true))
-    .map((e) => e.jugadorId)
-    .filter(Boolean);
 }
 
 export default function MatchesScreen({ route, navigation }) {
@@ -43,6 +51,7 @@ export default function MatchesScreen({ route, navigation }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [selectedFecha, setSelectedFecha] = useState("ALL");
+  const [fechaPickerVisible, setFechaPickerVisible] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -68,10 +77,17 @@ export default function MatchesScreen({ route, navigation }) {
     }
   }, [division]);
 
-  useEffect(() => { load(); }, [load]);
+  useFocusEffect(useCallback(() => { load(); }, [load]));
+  useFocusEffect(useCallback(() => listenMatchesByDivision(division, setRows, error => {
+    console.error("Matches live update error", error);
+    setError("No pudimos actualizar los partidos.");
+  }), [division]));
   useEffect(() => { setSelectedFecha("ALL"); }, [division]);
 
+  useEffect(() => { setDivision(routeDivision); }, [routeDivision]);
+
   const teamsMap = useMemo(() => new Map(teams.map((team) => [team.id, team])), [teams]);
+  const playersById = useMemo(() => new Map(players.map((player) => [String(player.id), player])), [players]);
 
   const orderedRows = useMemo(() => {
     const toRoundValue = (match) => {
@@ -81,12 +97,7 @@ export default function MatchesScreen({ route, navigation }) {
       return Number.isNaN(num) ? null : num;
     };
     const toDateValue = (match) => {
-      const raw =
-        match.dateIso ||
-        match.date_iso ||
-        match.fechaCalendario ||
-        match.fecha ||
-        "";
+      const raw = match.dateIso || "";
       const parsed = Date.parse(raw);
       return Number.isNaN(parsed) ? -Infinity : parsed;
     };
@@ -107,10 +118,15 @@ export default function MatchesScreen({ route, navigation }) {
         const visitanteId = m.visitanteId || m.visitante || "";
         const localTeam = teamsMap.get(localId);
         const visitaTeam = teamsMap.get(visitanteId);
+        const rawFechaNumero = m.fechaNumero ?? m.round ?? m.fecha_numero ?? null;
+        const parsedFechaNumero = Number(rawFechaNumero);
         return {
           id: m.id,
-          fecha: fmtDate(m.dateIso || m.date_iso),
-          fechaNumero: m.fechaNumero ?? null,
+          fecha: fmtDate(m.dateIso),
+          fechaNumero:
+            rawFechaNumero === null || rawFechaNumero === "" || !Number.isFinite(parsedFechaNumero)
+              ? null
+              : parsedFechaNumero,
           local: localTeam?.name || localTeam?.nombre || localId || "Equipo local",
           visitante: visitaTeam?.name || visitaTeam?.nombre || visitanteId || "Equipo visitante",
           localLogo: safeImage(
@@ -121,11 +137,15 @@ export default function MatchesScreen({ route, navigation }) {
             visitaTeam?.logoUrl || visitaTeam?.logoURL || visitaTeam?.logo || "",
             FALLBACK_TEAM
           ),
-          gl: typeof m.golesLocal === "number" ? m.golesLocal : Number(m.golesLocal || 0),
-          gv: typeof m.golesVisitante === "number" ? m.golesVisitante : Number(m.golesVisitante || 0),
+          hasResult: Boolean(m.hasResult),
+          enJuego: m.enJuego === true,
+          gl: m.hasResult ? Number(m.golesLocal) : null,
+          gv: m.hasResult ? Number(m.golesVisitante) : null,
+          localScorers: scorerLabels(m, "local", playersById),
+          awayScorers: scorerLabels(m, "visitante", playersById),
         };
       }),
-    [orderedRows, teamsMap]
+    [orderedRows, teamsMap, playersById]
   );
 
   const fechas = useMemo(() => {
@@ -149,46 +169,74 @@ export default function MatchesScreen({ route, navigation }) {
     return items.filter((item) => item.fechaNumero === selectedFecha);
   }, [items, selectedFecha]);
 
+  const dateOptions = useMemo(() => {
+    const counts = new Map();
+    items.forEach((item) => {
+      if (item.fechaNumero !== null) {
+        counts.set(item.fechaNumero, (counts.get(item.fechaNumero) || 0) + 1);
+      }
+    });
+    return [
+      { value: "ALL", label: "Todas las fechas", count: items.length },
+      ...fechas.map((fecha) => ({
+        value: fecha,
+        label: `Fecha ${fecha}`,
+        count: counts.get(fecha) || 0,
+      })),
+    ];
+  }, [fechas, items]);
+
   const stats = useMemo(() => {
     if (!filteredItems.length) return { matches: 0, goles: 0 };
-    const goles = filteredItems.reduce((acc, it) => acc + Number(it.gl || 0) + Number(it.gv || 0), 0);
+    const goles = filteredItems.reduce((acc, it) => acc + (it.hasResult ? Number(it.gl || 0) + Number(it.gv || 0) : 0), 0);
     return { matches: filteredItems.length, goles };
   }, [filteredItems]);
 
   return (
-    <View style={{ flex: 1, backgroundColor: APP_COLORS.fondo }}>
-      <Text style={styles.debug}>Division {division} | Partidos: {items.length}</Text>
-
+    <View style={styles.container}>
       <View style={styles.switchRow}>
         {["A", "B"].map((d) => (
-          <TouchableOpacity key={d} onPress={() => setDivision(d)} style={[styles.divBtn, division === d && styles.activeBtn]}>
-            <Text style={[styles.divTxt, division === d && styles.activeTxt]}>{d}</Text>
-          </TouchableOpacity>
-        ))}
-        <TouchableOpacity onPress={load} style={styles.reload}>
-          <Text style={styles.reloadTxt}>Refrescar</Text>
-        </TouchableOpacity>
-      </View>
-
-      <View style={styles.fechaRow}>
-        <TouchableOpacity
-          style={[styles.fechaBtn, selectedFecha === "ALL" && styles.fechaBtnActive]}
-          onPress={() => setSelectedFecha("ALL")}
-        >
-          <Text style={[styles.fechaTxt, selectedFecha === "ALL" && styles.fechaTxtActive]}>Todas</Text>
-        </TouchableOpacity>
-        {fechas.map((f) => (
           <TouchableOpacity
-            key={`fecha-${f}`}
-            style={[styles.fechaBtn, selectedFecha === f && styles.fechaBtnActive]}
-            onPress={() => setSelectedFecha(f)}
+            key={d}
+            accessibilityRole="button"
+            accessibilityState={{ selected: division === d }}
+            onPress={() => setDivision(d)}
+            style={[styles.divBtn, division === d && styles.activeBtn]}
           >
-            <Text style={[styles.fechaTxt, selectedFecha === f && styles.fechaTxtActive]}>Fecha {f}</Text>
+            <Text style={[styles.divTxt, division === d && styles.activeTxt]}>
+              División {d}
+            </Text>
           </TouchableOpacity>
         ))}
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Actualizar partidos"
+          onPress={load}
+          style={styles.reload}
+        >
+          <Text style={styles.reloadTxt}>Actualizar</Text>
+        </TouchableOpacity>
       </View>
 
-      <Text style={styles.stats}>Partidos: {stats.matches} | Goles totales: {stats.goles}</Text>
+      <View style={styles.filtersCard}>
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel={`Seleccionar jornada, ${
+            selectedFecha === "ALL" ? "todas las fechas" : `fecha ${selectedFecha}`
+          }`}
+          accessibilityState={{ expanded: fechaPickerVisible }}
+          style={styles.dropdownButton}
+          onPress={() => setFechaPickerVisible(true)}
+        >
+          <Ionicons name="calendar-outline" size={19} color="#24553b" />
+          <Text style={styles.dropdownValue}>{selectedFecha === "ALL" ? "Todas las fechas" : `Fecha ${selectedFecha}`}</Text>
+          <Ionicons name="chevron-down" size={18} color="#24553b" />
+        </TouchableOpacity>
+      </View>
+
+      {!loading && !error && <Text style={styles.summary}>
+        {stats.matches} {stats.matches === 1 ? "partido" : "partidos"} · {stats.goles} {stats.goles === 1 ? "gol" : "goles"}
+      </Text>}
 
       {loading ? (
         <ActivityIndicator style={{ marginTop: 16 }} />
@@ -198,89 +246,116 @@ export default function MatchesScreen({ route, navigation }) {
         <FlatList
           data={filteredItems}
           keyExtractor={(it) => it.id}
-          contentContainerStyle={{ padding: 16 }}
+          contentContainerStyle={styles.listContent}
           renderItem={({ item }) => (
-            <TouchableOpacity
-              style={styles.cardWrapper}
-              onPress={() =>
-                navigation.navigate("ScoreDetail", {
-                  division,
-                  match: rows.find((m) => m.id === item.id) || item,
-                  jugadores: players,
-                })
-              }
-            >
-              <LinearGradient
-                colors={["#042C63", "#0B4FA7"]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 0 }}
-                style={styles.card}
-              >
-                <Text style={styles.date}>
-                  {item.fecha}
-                  {item.fechaNumero !== null ? ` | Fecha ${item.fechaNumero}` : ""}
-                </Text>
-                <View style={styles.matchRow}>
-                  <View style={styles.matchTeam}>
-                    <Image source={item.localLogo} style={styles.matchLogo} />
-                    <Text style={[styles.matchName, { textAlign: "left" }]} numberOfLines={1}>
-                      {item.local}
-                    </Text>
-                  </View>
-                  <Text style={styles.matchScore}>
-                    {item.gl} - {item.gv}
-                  </Text>
-                  <View style={[styles.matchTeam, { justifyContent: "flex-end" }]}>
-                    <Text style={[styles.matchName, { textAlign: "right" }]} numberOfLines={1}>
-                      {item.visitante}
-                    </Text>
-                    <Image source={item.visitanteLogo} style={styles.matchLogo} />
-                  </View>
-                </View>
-              </LinearGradient>
-            </TouchableOpacity>
+            <MatchCard played={item.hasResult} live={item.enJuego}
+              date={[item.fechaNumero !== null && `Fecha ${item.fechaNumero}`, item.fecha].filter(Boolean).join(" · ")}
+              home={{ name: item.local, logo: item.localLogo, goals: item.gl, scorers: item.localScorers }}
+              away={{ name: item.visitante, logo: item.visitanteLogo, goals: item.gv, scorers: item.awayScorers }}
+              onPress={() => navigation.navigate("ScoreDetail", {
+                division,
+                match: rows.find((match) => match.id === item.id) || item,
+                jugadores: players,
+              })}
+            />
           )}
-          ListEmptyComponent={<Text style={styles.empty}>No hay partidos para esta seleccion.</Text>}
+          ListEmptyComponent={<Text style={styles.empty}>No hay partidos para esta selección.</Text>}
           onRefresh={load}
           refreshing={loading}
         />
       )}
+
+      <Modal
+        visible={fechaPickerVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setFechaPickerVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Cerrar selector de jornada"
+            style={StyleSheet.absoluteFill}
+            onPress={() => setFechaPickerVisible(false)}
+          />
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <View>
+                <Text style={styles.modalTitle}>Elegir jornada</Text>
+                <Text style={styles.modalSubtitle}>Revisá los partidos de la fecha que quieras</Text>
+              </View>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Cerrar"
+                onPress={() => setFechaPickerVisible(false)}
+                style={styles.closeButton}
+              >
+                <Text style={styles.closeButtonText}>×</Text>
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={styles.optionList} showsVerticalScrollIndicator={false}>
+              {dateOptions.map((option) => {
+                const active = selectedFecha === option.value;
+                return (
+                  <TouchableOpacity
+                    key={`fecha-option-${option.value}`}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                    onPress={() => {
+                      setSelectedFecha(option.value);
+                      setFechaPickerVisible(false);
+                    }}
+                    style={[styles.dateOption, active && styles.dateOptionActive]}
+                  >
+                    <View>
+                      <Text style={[styles.optionLabel, active && styles.optionLabelActive]}>
+                        {option.label}
+                      </Text>
+                      <Text style={styles.optionCount}>
+                        {option.count} {option.count === 1 ? "partido" : "partidos"}
+                      </Text>
+                    </View>
+                    {active ? <Text style={styles.optionCheck}>✓</Text> : null}
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  cardWrapper: { marginBottom: 12, borderRadius: 18, overflow: "hidden", shadowColor: "#0a3b74", shadowOpacity: 0.15, shadowRadius: 8 },
-  card: {
-    padding: 14,
-    borderRadius: 18,
-  },
-  date: { color: "#d4e3ff", marginBottom: 6, fontWeight: "600" },
-  matchRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 10,
-  },
-  matchTeam: { flex: 1, flexDirection: "row", alignItems: "center", gap: 8 },
-  matchLogo: { width: 36, height: 36, borderRadius: 18, backgroundColor: "rgba(255,255,255,0.25)" },
-  matchName: { flex: 1, fontWeight: "700", color: "#fff" },
-  matchScore: { fontSize: 20, fontWeight: "800", color: "#fff" },
-  switchRow: { flexDirection: "row", alignItems: "center", gap: 8, padding: 12 },
-  divBtn: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20, borderWidth: 1, borderColor: "#2f7d32" },
-  activeBtn: { backgroundColor: "#2f7d32" },
-  divTxt: { fontWeight: "700", color: "#2f7d32" },
+  container: { flex: 1, width: "100%", maxWidth: 820, alignSelf: "center", backgroundColor: APP_COLORS.fondo },
+  switchRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 10 },
+  divBtn: { minHeight: 44, justifyContent: "center", paddingHorizontal: 13, paddingVertical: 9, borderRadius: 18, borderWidth: 1, borderColor: "#b7d9bb", backgroundColor: APP_COLORS.blanco },
+  activeBtn: { backgroundColor: APP_COLORS.campo, borderColor: APP_COLORS.campo },
+  divTxt: { fontSize: 12, fontWeight: "700", color: APP_COLORS.texto },
   activeTxt: { color: "#fff" },
   reload: { marginLeft: "auto" },
-  reloadTxt: { color: "#2f7d32", fontWeight: "700" },
+  reloadTxt: { color: APP_COLORS.campo, fontWeight: "700", padding: 8 },
   empty: { textAlign: "center", marginTop: 32, color: "#333" },
-  debug: { color: "#2e4a2c", marginLeft: 12, marginTop: 12, fontWeight: "700" },
-  fechaRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingHorizontal: 12, paddingBottom: 8 },
-  fechaBtn: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20, borderWidth: 1, borderColor: APP_COLORS.campo },
-  fechaBtnActive: { backgroundColor: APP_COLORS.campo },
-  fechaTxt: { color: APP_COLORS.campo, fontWeight: "600" },
-  fechaTxtActive: { color: APP_COLORS.blanco },
-  stats: { color: APP_COLORS.texto, marginHorizontal: 16, marginBottom: 8, fontWeight: "600" },
+  filtersCard: { marginHorizontal: 16 },
+  dropdownButton: { minHeight: 48, borderRadius: 12, borderWidth: 1, borderColor: "#c5d7ca", backgroundColor: "#fff", flexDirection: "row", alignItems: "center", paddingHorizontal: 13, gap: 10 },
+  dropdownValue: { flex: 1, fontSize: 15, fontWeight: "700", color: "#173b28" },
+  summary: { marginHorizontal: 18, marginTop: 12, fontSize: 13, color: "#4f6557" },
+  listContent: { padding: 16, paddingTop: 12, paddingBottom: 24, flexGrow: 1 },
+  modalOverlay: { flex: 1, padding: 20, backgroundColor: "rgba(8, 22, 13, 0.48)", justifyContent: "center", alignItems: "center" },
+  modalCard: { width: "100%", maxWidth: 420, maxHeight: "78%", padding: 18, borderRadius: 24, backgroundColor: APP_COLORS.blanco, elevation: 12, shadowColor: "#000", shadowOpacity: 0.2, shadowRadius: 18 },
+  modalHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 },
+  modalTitle: { color: APP_COLORS.texto, fontSize: 18, fontWeight: "800" },
+  modalSubtitle: { color: "#718173", fontSize: 12, marginTop: 3 },
+  closeButton: { width: 34, height: 34, borderRadius: 17, backgroundColor: "#edf4ee", alignItems: "center", justifyContent: "center" },
+  closeButtonText: { color: APP_COLORS.texto, fontSize: 23, lineHeight: 26 },
+  optionList: { flexGrow: 0 },
+  dateOption: { minHeight: 58, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 14, flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 6, backgroundColor: "#f6f9f6", borderWidth: 1, borderColor: "transparent" },
+  dateOptionActive: { backgroundColor: "#eaf5eb", borderColor: "#a9d2af" },
+  optionLabel: { color: "#334a36", fontSize: 14, fontWeight: "700" },
+  optionLabelActive: { color: APP_COLORS.campo },
+  optionCount: { color: "#78887a", fontSize: 11, marginTop: 2 },
+  optionCheck: { color: APP_COLORS.campo, fontSize: 18, fontWeight: "800", marginHorizontal: 6 },
 });
 
 

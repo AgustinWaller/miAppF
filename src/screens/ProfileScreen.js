@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+﻿import React, { useEffect, useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -7,8 +7,8 @@ import {
   TextInput,
   Image,
   ActivityIndicator,
-  Alert,
   ScrollView,
+  Platform,
 } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import { onAuthStateChanged, updateProfile as updateAuthProfile } from "firebase/auth";
@@ -17,6 +17,7 @@ import { APP_COLORS } from "../theme/colors";
 import { auth } from "../services/firebase";
 import { listenProfile, saveProfile, uploadProfilePhoto } from "../services/profile";
 import { safeImage, FALLBACK_PLAYER } from "../utils/images";
+import { showMessage } from "../utils/userMessage";
 
 export default function ProfileScreen() {
   const [currentUser, setCurrentUser] = useState(() => auth.currentUser);
@@ -63,10 +64,12 @@ export default function ProfileScreen() {
   );
 
   const pickPhoto = async () => {
-    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== "granted") {
-      Alert.alert("Permiso requerido", "Necesitamos acceso a tus fotos para elegir una imagen.");
-      return;
+    if (Platform.OS !== "web") {
+      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (status !== "granted") {
+        showMessage("Permiso requerido", "Necesitamos acceso a tus fotos para elegir una imagen.");
+        return;
+      }
     }
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
@@ -79,7 +82,7 @@ export default function ProfileScreen() {
         setLocalPhoto(result.assets[0].uri);
       }
     } catch (err) {
-      Alert.alert("Error", err?.message || "No pudimos abrir la galeria.");
+      showMessage("Error", err?.message || "No pudimos abrir la galeria.");
     }
   };
 
@@ -90,41 +93,50 @@ export default function ProfileScreen() {
 
   const handleSave = async () => {
     if (!currentUser?.uid) {
-      Alert.alert("Sesión requerida", "Inicia sesión para actualizar tu perfil.");
+      showMessage("Sesión requerida", "Iniciá sesión para actualizar tu perfil.");
       return;
     }
     const trimmedName = displayName.trim();
     if (!trimmedName) {
-      Alert.alert("Nombre requerido", "Ingresa un nombre para mostrar.");
+      showMessage("Nombre requerido", "Ingresá un nombre para mostrar.");
       return;
     }
     setSaving(true);
+    // Etapas para entender en que paso se rompe el guardado
+    let stage = "preparando-datos";
     try {
       let finalPhoto = remotePhoto;
       if (localPhoto) {
+        stage = "subiendo-foto";
         finalPhoto = await uploadProfilePhoto(currentUser.uid, localPhoto);
         setLocalPhoto("");
       }
+      stage = "guardando-perfil";
       setRemotePhoto(finalPhoto || "");
       await saveProfile(currentUser.uid, {
         displayName: trimmedName,
         photoUrl: finalPhoto || "",
         email: currentUser.email || "",
       });
+      stage = "actualizando-auth";
       await updateAuthProfile(currentUser, {
         displayName: trimmedName,
         photoURL: finalPhoto || null,
       }).catch(() => {});
       setHasEditedName(false);
-      Alert.alert("Perfil actualizado", "Guardamos tus datos correctamente.");
+      showMessage("Perfil actualizado", "Guardamos tus datos correctamente.");
     } catch (err) {
-      const server = err?.customData?.serverResponse;
-      Alert.alert(
-        "Error",
-        (err?.code ? `${err.code}: ` : "") +
-          (err?.message || "No se pudo guardar el perfil.") +
-          (server ? `\n${server}` : "")
-      );
+      console.error("[profile] handleSave error", {
+        stage,
+        hasLocalPhoto: !!localPhoto,
+        remotePhoto,
+        code: err?.code,
+        message: err?.message,
+      });
+      const message = err?.code === "storage/quota-exceeded" ? "El almacenamiento de fotos no está disponible. Pedile al administrador que revise la facturación y la cuota de Firebase."
+        : err?.code === "storage/unauthorized" ? "No tenés permiso para subir esta foto. Intentá iniciar sesión nuevamente."
+        : err?.message || "No se pudo guardar el perfil.";
+      showMessage("No se pudo guardar", message);
     } finally {
       setSaving(false);
     }
@@ -133,7 +145,7 @@ export default function ProfileScreen() {
   if (!currentUser) {
     return (
       <View style={[styles.container, styles.centerContent]}>
-        <Text style={styles.empty}>Necesitas iniciar sesión para editar tu perfil.</Text>
+        <Text style={styles.empty}>Necesitas iniciar sesion para editar tu perfil.</Text>
       </View>
     );
   }
@@ -155,7 +167,7 @@ export default function ProfileScreen() {
               <Text style={styles.clearPhoto}>Quitar foto</Text>
             </TouchableOpacity>
           ) : null}
-          <Text style={styles.photoHint}>Tu foto aparece junto a tus comentarios y votos.</Text>
+          <Text style={styles.photoHint}>Tu foto aparece junto a tus comentarios.</Text>
         </View>
       </View>
 
@@ -170,10 +182,15 @@ export default function ProfileScreen() {
         placeholder="Ej: Juan P."
         placeholderTextColor="#8fa08f"
       />
-      <Text style={styles.hint}>Este nombre será visible en comentarios y rankings.</Text>
+      <Text style={styles.hint}>Este nombre sera visible en comentarios y rankings.</Text>
 
       <Text style={styles.label}>Email</Text>
       <Text style={styles.readonly}>{currentUser.email}</Text>
+
+      <Text style={styles.label}>Acceso</Text>
+      <Text style={styles.readonly}>{profile?.role === "admin" ? "Administrador" : profile?.role === "corresponsal" ? "Corresponsal" : "Usuario"}</Text>
+      <Text style={styles.label}>ID de usuario</Text>
+      <Text selectable style={styles.readonly}>{currentUser.uid}</Text>
 
       <TouchableOpacity
         style={[styles.saveButton, (!displayName.trim() || saving) && styles.saveButtonDisabled]}

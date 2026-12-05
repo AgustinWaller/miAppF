@@ -1,9 +1,12 @@
-import * as FileSystem from "expo-file-system";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import * as FileSystem from "expo-file-system/legacy";
 
 const FAVORITES_FILE = `${FileSystem.documentDirectory}favorite-teams.json`;
+const FAVORITES_KEY = "app.favoriteTeams";
 const LEGACY_USER = "__legacy__";
 
 let cache = null; // { byUser: { [userId]: teamId }, legacy: [] }
+let loadingPromise = null;
 const listeners = new Set(); // listeners with an optional userId filter
 
 const listForUser = (userId) => {
@@ -48,27 +51,30 @@ const normalizeParsed = (parsed = {}) => {
 
 export async function loadFavoriteTeams(userId = null) {
   if (!cache) {
-    try {
-      const info = await FileSystem.getInfoAsync(FAVORITES_FILE);
-      if (info.exists) {
-        const content = await FileSystem.readAsStringAsync(FAVORITES_FILE);
-        cache = normalizeParsed(JSON.parse(content || "{}"));
-      } else {
+    if (!loadingPromise) loadingPromise = (async () => {
+      try {
+        const saved = await AsyncStorage.getItem(FAVORITES_KEY);
+        if (saved) {
+          cache = normalizeParsed(JSON.parse(saved));
+        } else if (FileSystem.documentDirectory && (await FileSystem.getInfoAsync(FAVORITES_FILE)).exists) {
+          const content = await FileSystem.readAsStringAsync(FAVORITES_FILE);
+          cache = normalizeParsed(JSON.parse(content || "{}"));
+          await AsyncStorage.setItem(FAVORITES_KEY, JSON.stringify(cache));
+        } else {
+          cache = { byUser: {}, legacy: [] };
+        }
+      } catch {
         cache = { byUser: {}, legacy: [] };
       }
-    } catch {
-      cache = { byUser: {}, legacy: [] };
-    }
+    })();
+    await loadingPromise;
   }
   return listForUser(userId);
 }
 
 async function persistFavoriteTeams() {
   try {
-    await FileSystem.writeAsStringAsync(
-      FAVORITES_FILE,
-      JSON.stringify(cache || { byUser: {}, legacy: [] })
-    );
+    await AsyncStorage.setItem(FAVORITES_KEY, JSON.stringify(cache || { byUser: {}, legacy: [] }));
   } catch {
     // ignore
   }

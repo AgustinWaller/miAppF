@@ -72,6 +72,12 @@ function toNumber(value) {
   return Number.isNaN(n) ? 0 : n;
 }
 
+function toOptionalInteger(value) {
+  if (value == null || String(value).trim() === "") return null;
+  const n = Number(value);
+  return Number.isInteger(n) && n >= 0 ? n : null;
+}
+
 async function importTeams() {
   const rows = readCsv("teams.csv");
   console.log(`Importando ${rows.length} equipos...`);
@@ -146,24 +152,45 @@ async function importMatches() {
       events = [];
     }
 
-    await db.collection("matches").doc(id).set({
+    const goalsHome = toOptionalInteger(row.goles_local);
+    const goalsAway = toOptionalInteger(row.goles_visitante);
+    const payload = {
       divisionId: (row.division || "").trim(),
       dateIso: (row.date_iso || "").trim(),
       fechaNumero: toNumber(row.fecha_numero),
       localId: (row.local_id || "").trim(),
       visitanteId: (row.visitante_id || "").trim(),
-      golesLocal: toNumber(row.goles_local),
-      golesVisitante: toNumber(row.goles_visitante),
       eventos: Array.isArray(events) ? events : [],
-    });
+    };
+    if (goalsHome !== null && goalsAway !== null) {
+      payload.golesLocal = goalsHome;
+      payload.golesVisitante = goalsAway;
+      payload.resultadoCargado = true;
+    } else {
+      payload.golesLocal = admin.firestore.FieldValue.delete();
+      payload.golesVisitante = admin.firestore.FieldValue.delete();
+      payload.resultadoCargado = false;
+    }
+    await db.collection("matches").doc(id).set(payload, { merge: true });
   }
 }
 
 async function main() {
-  await clearCollection("news");
-  await clearCollection("matches");
-  // === BLOQUE TEMPORAL: limpiar jugadores antes de reimportar ===
-  await clearCollection("players");
+  if (process.argv.includes("--replace")) {
+    const replacementFiles = ["players.csv", "news.csv", "matches.csv"];
+    for (const fileName of replacementFiles) {
+      const rows = readCsv(fileName);
+      if (rows.length === 0) {
+        throw new Error(
+          `No se reemplazaron datos: ${fileName} no existe o no contiene filas.`
+        );
+      }
+    }
+
+    await clearCollection("news");
+    await clearCollection("matches");
+    await clearCollection("players");
+  }
 
   await importTeams();
   await importPlayers();

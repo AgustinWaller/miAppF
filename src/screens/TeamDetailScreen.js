@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import { View, Text, FlatList, StyleSheet, Image, ActivityIndicator, TouchableOpacity } from "react-native";
-import { useNavigation } from "@react-navigation/native";
+import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import { APP_COLORS } from "../theme/colors";
 import { safeImage, FALLBACK_TEAM, FALLBACK_PLAYER } from "../utils/images";
 import { getTeamsByDivision } from "../services/teams";
@@ -8,6 +8,9 @@ import { getPlayersByDivision } from "../services/players";
 import { getMatchesByDivision } from "../services/matches";
 import { getNewsByDivision } from "../services/news";
 import { TEAMS_MAP } from "../data/teamsMap";
+import { auth } from "../services/firebase";
+import { listenProfile } from "../services/profile";
+import { useVoteHistory } from "../services/useVoteHistory";
 
 const normalizeKey = (value) => {
   const raw = String(value || "");
@@ -56,6 +59,7 @@ const resolveTeamName = (teamId, lookup) => {
 
 export default function TeamDetailScreen({ route }) {
   const division = route?.params?.division ?? "A";
+  const history = useVoteHistory(division);
   const teamParam = route?.params?.team;
   const teamId = route?.params?.teamId || teamParam?.id;
   const navigation = useNavigation();
@@ -68,8 +72,12 @@ export default function TeamDetailScreen({ route }) {
   const [teamNews, setTeamNews] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [section, setSection] = useState("Partidos");
+  const [profile, setProfile] = useState(null);
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => listenProfile(auth.currentUser?.uid, setProfile), []));
+
+  useFocusEffect(useCallback(() => {
     let isMounted = true;
 
     const load = async () => {
@@ -102,9 +110,10 @@ export default function TeamDetailScreen({ route }) {
         const goalTotals = {};
 
         matchesList.forEach((match) => {
+          if (!match.hasResult) return;
           (match.eventos || []).forEach((event) => {
             const type = String(event.tipo || event.type || "").toLowerCase();
-            if (!type.includes("gol")) return;
+            if (!type.includes("gol") || event.autogol === true) return;
             const pid = String(
               event.jugadorId ||
                 event.playerId ||
@@ -116,6 +125,13 @@ export default function TeamDetailScreen({ route }) {
             const player = playersMap.get(pid);
             if (!player) return;
             if (normalizeKey(player.teamId) !== normalizedId) return;
+            const matchHomeId = normalizeKey(match.localId);
+            const matchAwayId = normalizeKey(match.visitanteId);
+            const playerTeamId = normalizeKey(player.teamId);
+            if (playerTeamId !== matchHomeId && playerTeamId !== matchAwayId) return;
+            if (event.golLocal === true && playerTeamId !== matchHomeId) return;
+            if (event.golVisitante === true && playerTeamId !== matchAwayId) return;
+            if (event.golLocal === true && event.golVisitante === true) return;
             goalTotals[pid] = (goalTotals[pid] || 0) + 1;
           });
         });
@@ -184,7 +200,7 @@ export default function TeamDetailScreen({ route }) {
     return () => {
       isMounted = false;
     };
-  }, [division, teamId, teamParam]);
+  }, [division, teamId, teamParam]));
 
   const teamLogo = safeImage(
     team?.logoUrl || team?.logoURL || team?.logo || "",
@@ -236,7 +252,11 @@ export default function TeamDetailScreen({ route }) {
         <Image source={teamLogo} style={styles.teamLogo} resizeMode="contain" />
         <Text style={styles.title}>{team?.name || team?.nombre || "Equipo"}</Text>
       </View>
+      <View style={{flexDirection:"row", justifyContent:"space-around", marginBottom:12}}>
+        {["Partidos","Plantel","Noticias"].map(item => <TouchableOpacity key={item} onPress={() => setSection(item)} style={{padding:10, borderBottomWidth:section===item?3:0, borderColor:APP_COLORS.campo}}><Text style={{color:APP_COLORS.texto,fontWeight:"800"}}>{item}</Text></TouchableOpacity>)}
+      </View>
 
+      {section === "Plantel" && <>
       <Text style={styles.subtitle}>Top 5 goleadores</Text>
       {topScorers.length ? (
         topScorers.map((player, index) => (
@@ -252,7 +272,8 @@ export default function TeamDetailScreen({ route }) {
         <Text style={styles.empty}>Aun no hay goles cargados.</Text>
       )}
 
-      <Text style={styles.subtitle}>Noticias del equipo</Text>
+      </>}
+      {section === "Noticias" && <><Text style={styles.subtitle}>Noticias del equipo</Text>
       {teamNews.length ? (
         teamNews.map((news) => {
           const imageUrl = news.image_url || news.imageUrl || news.imageURL || "";
@@ -271,7 +292,13 @@ export default function TeamDetailScreen({ route }) {
       ) : (
         <Text style={styles.empty}>No hay noticias disponibles.</Text>
       )}
-      <Text style={styles.subtitle}>Plantel</Text>
+      </>}
+      {section === "Plantel" && <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginTop:16}}>
+        <Text style={[styles.subtitle,{marginTop:0}]}>Plantel</Text>
+        {profile?.role === "admin" && <TouchableOpacity accessibilityRole="button" onPress={() => navigation.navigate("PlayerEntry", {teamId, teamName:team?.name || "Equipo", division, existingPlayers:players})} style={{backgroundColor:APP_COLORS.campo,borderRadius:10,paddingHorizontal:12,paddingVertical:10}}>
+          <Text style={{color:"#fff",fontWeight:"800"}}>Agregar jugadores</Text>
+        </TouchableOpacity>}
+      </View>}
     </View>
   );
 
@@ -309,25 +336,25 @@ export default function TeamDetailScreen({ route }) {
     const playerName = item.name || item.nombre || "Sin nombre";
     const goals = Number(item.golesTotal ?? item.goles ?? 0);
     return (
-      <View style={styles.playerRow}>
+      <TouchableOpacity style={styles.playerRow} accessibilityRole="button" onPress={() => navigation.navigate("PlayerDetail", {player:item, goals, teamName:team?.name || ""})}>
         <Image source={photo} style={styles.avatar} resizeMode="cover" />
         <Text style={styles.playerName}>{playerName}</Text>
-        <Text style={styles.goals}>
+        <View style={{ alignItems: "flex-end" }}><Text style={styles.goals}>
           {goals} gol{goals === 1 ? "" : "es"}
-        </Text>
-      </View>
+        </Text><Text style={{ color: "#60776b", fontSize: 12 }}>{history.loading ? "Cargando votos…" : history.error ? "Votos no disponibles" : `${history.totals[item.id]?.votos || 0} votos totales`}</Text></View>
+      </TouchableOpacity>
     );
   };
 
   return (
     <View style={styles.container}>
       <FlatList
-        data={orderedPlayers}
+        data={section === "Plantel" ? orderedPlayers : []}
         keyExtractor={(item) => item.id}
         renderItem={renderPlayer}
         ListHeaderComponent={listHeader}
-        ListFooterComponent={listFooter}
-        ListEmptyComponent={<Text style={styles.empty}>No hay jugadores cargados.</Text>}
+        ListFooterComponent={section === "Partidos" ? listFooter : null}
+        ListEmptyComponent={section === "Plantel" ? <Text style={styles.empty}>No hay jugadores cargados.</Text> : null}
         contentContainerStyle={{ paddingBottom: 24 }}
       />
     </View>
@@ -343,7 +370,7 @@ const styles = StyleSheet.create({
   scorerRow: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: APP_COLORS.blanco,
+    backgroundColor: "#0b4b98",
     paddingVertical: 10,
     paddingHorizontal: 12,
     borderRadius: 14,
@@ -351,9 +378,9 @@ const styles = StyleSheet.create({
     borderColor: "#C8E6C9",
     marginTop: 8,
   },
-  rank: { width: 24, fontWeight: "700", color: APP_COLORS.campo },
-  scorerName: { flex: 1, fontWeight: "600", color: APP_COLORS.texto },
-  scorerGoals: { fontWeight: "700", color: APP_COLORS.campo },
+  rank: { width: 24, fontWeight: "700", color: "#d5eaff" },
+  scorerName: { flex: 1, fontWeight: "600", color: "#fff" },
+  scorerGoals: { fontWeight: "700", color: "#fff" },
   playerRow: {
     flexDirection: "row",
     alignItems: "center",

@@ -1,17 +1,21 @@
-import React, { useEffect, useMemo, useRef, useState, useCallback } from "react";
-import { View, Text, FlatList, StyleSheet, ActivityIndicator, TouchableOpacity, Image, Alert } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
-import { collection, doc, getDoc, setDoc, getDocs } from "firebase/firestore";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { View, Text, FlatList, StyleSheet, ActivityIndicator, TouchableOpacity, Image, Alert, Platform, Modal, Pressable, ScrollView } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 
 import { APP_COLORS } from "../theme/colors";
 import { getPlayersByDivision } from "../services/players";
 import { getTeamsByDivision } from "../services/teams";
-import { getOpenVotacionesByDivision, listenOpenVotacionByDivision, listenVotesForVotacion } from "../services/votacion";
-import { db } from "../services/firebase";
-import { getPersistentDeviceId } from "../utils/device";
+import { listenFeaturedPoll, listenVotesForVotacion, voteForPlayer } from "../services/votacion";
+import { auth } from "../services/firebase";
+import { useVoteHistory } from "../services/useVoteHistory";
+import VoteRankingTable from "../components/VoteRankingTable";
+import PollWinners from "../components/PollWinners";
+import { pollRoundLabel, currentVoteRanking, historicVoteRankings } from "../utils/voteRanking";
 import { scheduleVoteReminder, cancelVoteReminder } from "../utils/notifications";
 import { TEAMS_MAP } from "../data/teamsMap";
 import { safeImage, FALLBACK_PLAYER, FALLBACK_TEAM } from "../utils/images";
+import { displayTime } from "../utils/pollWindow";
+import VoteDivisionChoices from "./VoteDivisionChoices";
 
 const normalizeKey = (value) => {
   const raw = String(value || "");
@@ -21,35 +25,41 @@ const normalizeKey = (value) => {
   return raw.toLowerCase();
 };
 
-export default function BestPlayerScreen() {
-  const [division, setDivision] = useState("A");
+export default function BestPlayerScreen({ route, navigation }) {
+  const initialDivision = route?.params?.division ?? "A";
+  const mode = route?.params?.mode || "vote";
+  const [division, setDivision] = useState(initialDivision);
   const [loading, setLoading] = useState(true);
   const [players, setPlayers] = useState([]);
   const [teams, setTeams] = useState([]);
   const [selectedTeam, setSelectedTeam] = useState(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [showAllHistory, setShowAllHistory] = useState(false);
   const [error, setError] = useState(null);
-  const [votacion, setVotacion] = useState(null);
+  const [activePoll, setActivePoll] = useState(undefined);
+  const [voteList, setVoteList] = useState(null);
+  const [pollError, setPollError] = useState(null);
+  const [retry, setRetry] = useState(0);
+  const [feedback, setFeedback] = useState(null);
   const [submitting, setSubmitting] = useState("");
-  const [userId, setUserId] = useState("anon");
+  const history = useVoteHistory(division, mode === "round" || mode === "year");
+  const userId = auth.currentUser?.uid;
+  const votacion = activePoll?.divisionId === division ? activePoll : null;
+  const pollId = votacion?.id;
+  const canVote = votacion?.phase === "abierta";
+  const votes = pollId && voteList?.pollId === pollId ? voteList.rows : null;
   const reminderRef = useRef({ votacionId: null, notificationId: null });
-  const hydrateVotacion = useCallback(async (voteDoc) => {
-    if (!voteDoc?.id) return voteDoc || null;
-    const votesSnap = await getDocs(
-      collection(doc(db, "votacion", String(voteDoc.id)), "votes")
-    );
-    const votos = votesSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
-    return { ...voteDoc, votos };
-  }, []);
 
-  const load = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      const [playersList, teamsList, abertas] = await Promise.all([
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError(null);
+    const loadRosters = async () => {
+      const [playersList, teamsList] = await Promise.all([
         getPlayersByDivision(division, { order: "asc" }),
         getTeamsByDivision(division),
-        getOpenVotacionesByDivision(division),
       ]);
+      if (!active) return;
       console.log(`[best-player] div=${division} players=${playersList.length} teams=${teamsList.length}`);
       const teamLookup = new Map(teamsList.map((team) => [normalizeKey(team.id), team]));
       const playersWithTeam = playersList.map((player) => {
@@ -69,48 +79,34 @@ export default function BestPlayerScreen() {
       });
       setPlayers(playersWithTeam);
       setTeams(teamsList);
-      if (!selectedTeam || !teamsList.some((team) => team.id === selectedTeam)) {
-        setSelectedTeam(teamsList[0]?.id || null);
-      }
-      const activeVotacion = abertas && abertas[0] ? await hydrateVotacion(abertas[0]) : null;
-      setVotacion(activeVotacion);
-    } catch (e) {
-      console.error("Error cargando jugadores", e);
-      setError(e);
-      setPlayers([]);
-      setTeams([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [division, selectedTeam, hydrateVotacion]);
-
-  useEffect(() => { load(); }, [load]);
-
-  useEffect(() => {
-    let unsubVotes = null;
-    const unsubOpen = listenOpenVotacionByDivision(division, (docSnap) => {
-      setVotacion(docSnap);
-      if (unsubVotes) { unsubVotes(); unsubVotes = null; }
-      if (docSnap?.id) {
-        unsubVotes = listenVotesForVotacion(docSnap.id, (votes) => {
-          setVotacion((prev) => (prev ? { ...prev, votos: votes } : { ...docSnap, votos: votes }));
-        });
-      }
-    });
-    return () => {
-      unsubOpen && unsubOpen();
-      unsubVotes && unsubVotes();
+      setSelectedTeam(null);
     };
-  }, [division]);
+    loadRosters().catch(e => { if (active) setError(e); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [division, retry]);
 
   useEffect(() => {
-    getPersistentDeviceId().then(setUserId).catch(() => {});
-  }, []);
+    setDivision(initialDivision);
+  }, [initialDivision]);
+
+  useEffect(() => {
+    setActivePoll(undefined);
+    setPollError(null);
+    setFeedback(null);
+    return listenFeaturedPoll(division, setActivePoll, setPollError);
+  }, [division, retry]);
+
+  useEffect(() => {
+    setVoteList(null);
+    if (!pollId) return;
+    return listenVotesForVotacion(pollId, rows => setVoteList({ pollId, rows }), setPollError);
+  }, [pollId, retry]);
 
   useEffect(() => {
     let mounted = true;
     (async () => {
-      if (!votacion?.id) {
+      if (!votacion?.id || votacion.phase !== "abierta") {
         if (reminderRef.current.notificationId) {
           await cancelVoteReminder(reminderRef.current.notificationId);
           if (mounted) reminderRef.current = { votacionId: null, notificationId: null };
@@ -140,27 +136,18 @@ export default function BestPlayerScreen() {
     }
   }, []);
 
-  const yaVoto = useMemo(() => {
-    const votos = votacion?.votos || [];
-    return new Set(votos.filter((v) => !!v?.usuarioId).map((v) => v.usuarioId));
-  }, [votacion]);
+  const myVote = userId && votes?.find(v => v.id === userId || v.usuarioId === userId || v.userId === userId);
 
   const votosPorJugador = useMemo(() => {
     const acc = {};
-    (votacion?.votos || []).forEach((v) => { acc[v.jugadorId] = (acc[v.jugadorId] || 0) + 1; });
+    (votes || []).forEach((v) => { acc[v.jugadorId] = (acc[v.jugadorId] || 0) + 1; });
     return acc;
-  }, [votacion]);
+  }, [votes]);
 
-  const top5 = useMemo(() => {
-    const items = players.map((p) => ({
-      id: p.id,
-      nombre: p.name,
-      equipo: p.teamName || "",
-      teamLogo: p.teamLogo,
-      votos: votosPorJugador[p.id] || 0,
-    }));
-    return items.sort((a, b) => b.votos - a.votos || a.nombre.localeCompare(b.nombre)).slice(0, 5);
-  }, [players, votosPorJugador]);
+  const currentRanking = useMemo(() => currentVoteRanking(players, votes, teams), [players, votes, teams]);
+  const currentRows = votacion?.phase === "cerrada" ? currentRanking.filter(p => p.votos === currentRanking[0]?.votos) : currentRanking.slice(0, 5);
+
+  const rankings = useMemo(() => historicVoteRankings(players, history.totals, teams, showAllHistory ? Infinity : 5), [players, history.totals, teams, showAllHistory]);
 
   const filteredPlayers = useMemo(() => {
     if (!selectedTeam) return [];
@@ -168,34 +155,24 @@ export default function BestPlayerScreen() {
   }, [players, selectedTeam]);
 
   const onVote = async (jugadorId) => {
-    if (!votacion?.id) return;
-    if (yaVoto.has(userId)) {
-      Alert.alert("Voto registrado", "Ya emitiste tu voto para esta fecha.");
-      return;
-    }
+    if (!pollId || !canVote || myVote || !votes || submitting) return;
+    setFeedback(null);
     try {
       setSubmitting(jugadorId);
-      const votesCol = collection(doc(db, "votacion", String(votacion.id)), "votes");
-      const voteDocRef = doc(votesCol, String(userId));
-      const existing = await getDoc(voteDocRef);
-      if (existing.exists()) {
-        Alert.alert("Voto registrado", "Ya emitiste tu voto para esta fecha.");
-        setSubmitting("");
-        return;
-      }
-      await setDoc(voteDocRef, { jugadorId, usuarioId: userId, createdAt: new Date() });
-      const abertas = await getOpenVotacionesByDivision(division);
-      const updated = abertas && abertas[0] ? await hydrateVotacion(abertas[0]) : null;
-      setVotacion(updated);
+      const created = await voteForPlayer(pollId, jugadorId, division);
+      setFeedback({ pollId, message: created ? "Tu voto ya está registrado." : "Esta cuenta ya votó en esta fecha." });
     } catch (e) {
-      console.error("submitVote error", e);
-      Alert.alert("Error", "No se pudo registrar el voto.");
+      const message = e.code === "permission-denied" ? "Firebase rechazó el voto. Pedile al organizador que revise los permisos de esta votación."
+        : e.code === "unavailable" ? "Revisá tu conexión y volvé a intentar."
+        : e.message || "No se pudo registrar el voto.";
+      setFeedback({ pollId, message });
+      if (Platform.OS !== "web") Alert.alert("No se pudo registrar tu voto", message);
     } finally {
       setSubmitting("");
     }
   };
 
-  if (loading) {
+  if (loading || (activePoll === undefined && !error && !pollError)) {
     return (
       <View style={[styles.container, styles.centerContent]}>
         <ActivityIndicator size="large" color={APP_COLORS.campo} />
@@ -203,222 +180,179 @@ export default function BestPlayerScreen() {
     );
   }
 
-  if (error) {
+  if (error || pollError) {
     return (
       <View style={[styles.container, styles.centerContent]}>
-        <Text style={styles.emptyCard} onPress={load}>Error al cargar. Toca para reintentar.</Text>
+        <Text style={styles.emptyCard} onPress={() => setRetry(value => value + 1)}>
+          {(error || pollError)?.code === "permission-denied" ? "Firebase no permitió leer los datos de la votación." : "No se pudo cargar la votación."} Tocá para reintentar.
+        </Text>
       </View>
     );
   }
 
+  const selected = teams.find(team => team.id === selectedTeam);
+  const totalVotes = votes?.length || 0;
+  const statusMessage = pollId && feedback?.pollId === pollId ? feedback : null;
+  const choosing = mode === "vote" && canVote && !myVote;
+  const showCurrentResults = mode === "round" || mode === "vote";
+  const showHistory = mode === "year";
+
   const headerComponent = (
     <>
-      <LinearGradient colors={["#042C63", "#0B4FA7"]} style={styles.sectionCard}>
-        <Text style={styles.topTitle}>Top 5 en vivo</Text>
-        {votacion ? (
-          top5.length ? (
-            top5.map((item, index) => (
-              <View key={`live-${item.id}`} style={styles.topRow}>
-                <Text style={styles.topRank}>{index + 1}</Text>
-                <View style={styles.topInfo}>
-                  <Image source={item.teamLogo || safeImage("", FALLBACK_TEAM)} style={styles.topLogo} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.topName}>{item.nombre}</Text>
-                    {!!item.equipo && <Text style={styles.topTeam}>{item.equipo}</Text>}
-                  </View>
-                </View>
-                <Text style={styles.topVotes}>{item.votos}</Text>
-              </View>
-            ))
-          ) : (
-            <Text style={styles.emptyCard}>Aun sin votos.</Text>
-          )
-        ) : (
-          <Text style={styles.emptyCard}>Sin votacion abierta.</Text>
-        )}
-      </LinearGradient>
-
+      <VoteDivisionChoices onSelect={(nextDivision, nextMode) => {
+        if (mode === nextMode) setDivision(nextDivision);
+        else navigation.push("BestPlayer", { division: nextDivision, mode: nextMode });
+      }} />
       <View style={styles.divRow}>
-        {["A", "B"].map((d) => {
-          const active = division === d;
-          return (
-            <TouchableOpacity
-              key={d}
-              style={[
-                styles.divBtn,
-                active && { backgroundColor: APP_COLORS.campo, borderColor: APP_COLORS.campo },
-              ]}
-              onPress={() => setDivision(d)}
-            >
-              <Text
-                style={[
-                  styles.divText,
-                  active && { color: "#0b1d33", fontWeight: "800" },
-                ]}
-              >
-                {d}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
+        {["A", "B"].map(d => (
+          <TouchableOpacity key={d} accessibilityRole="button" accessibilityState={{ selected: division === d }}
+            onPress={() => setDivision(d)} style={[styles.divBtn, division === d && styles.selectedDiv]}>
+            <Text style={[styles.divText, division === d && styles.white]}>División {d}</Text>
+          </TouchableOpacity>
+        ))}
       </View>
-
-      <LinearGradient colors={["#042C63", "#0B4FA7"]} style={styles.sectionCard}>
-        <Text style={styles.teamLabel}>Selecciona un equipo:</Text>
-        <View style={styles.teamChips}>
-          {teams.length ? teams.map((team) => (
-            <TouchableOpacity
-              key={team.id}
-              style={[styles.teamChip, selectedTeam === team.id && styles.teamChipActive]}
-              onPress={() => setSelectedTeam(team.id)}
-            >
-              <Text style={[styles.teamChipText, selectedTeam === team.id && styles.teamChipTextActive]}>
-                {team.name || team.nombre || team.id}
-              </Text>
-            </TouchableOpacity>
-          )) : (
-            <Text style={styles.emptyCard}>No hay equipos en esta division.</Text>
-          )}
+      <View style={styles.voteHeader}>
+        <View style={styles.headingRow}>
+          <Ionicons name="trophy-outline" color="#d4eeac" size={25} />
+          <Text style={styles.heading}>{votacion ? pollRoundLabel(votacion) : "Jugador de la fecha"}</Text>
         </View>
-      </LinearGradient>
+        <Text accessibilityLiveRegion="polite" style={styles.status}>{!votacion ? "Todavía no hay una votación para esta división."
+          : statusMessage?.message || (myVote ? "Tu voto ya está registrado." : canVote ? `Votación abierta${votacion.cierra ? ` · Cierra ${displayTime(votacion.cierra)}` : ""}` : votacion.phase === "programada" ? "Votación programada" : "Votación cerrada")}</Text>
+        {choosing && <TouchableOpacity accessibilityRole="button" onPress={() => navigation.push("BestPlayer", { division, mode: "round" })} style={styles.liveLink}>
+          <Text style={styles.liveLinkText}>Ver cómo va la votación en vivo</Text>
+        </TouchableOpacity>}
+      </View>
+      {choosing && <><Text style={styles.label}>1. Seleccioná el equipo del jugador</Text>
+      <TouchableOpacity accessibilityRole="button" accessibilityState={{ expanded: pickerOpen, disabled: !teams.length }}
+        disabled={!teams.length} style={styles.picker} onPress={() => setPickerOpen(true)}>
+        <Ionicons name="shield-outline" color="#356149" size={20} />
+        <Text style={styles.teamName}>{selected?.name || selected?.nombre || "Elegir equipo"}</Text>
+        <Ionicons name="chevron-down" color="#356149" size={18} />
+      </TouchableOpacity>
+      {selectedTeam && <Text style={styles.label}>2. Elegí al jugador de la fecha</Text>}</>}
     </>
   );
 
+  const footerComponent = <>
+      {showCurrentResults && votes && <View style={styles.historyCard}>
+        <Text style={styles.historyTitle}>{votacion?.phase === "cerrada" ? `Jugador de la ${pollRoundLabel(votacion).toLowerCase()}` : `Votación en vivo · ${pollRoundLabel(votacion)}`}</Text>
+        <Text style={styles.historyDescription}>{totalVotes} {totalVotes === 1 ? "voto" : "votos"}{canVote ? " · Top 5 actualizado automáticamente" : ""}</Text>
+        <VoteRankingTable rows={currentRows} dark teams={teams} />
+      </View>}
+      {showHistory && <View style={styles.historyCard}>
+        <Text style={styles.historyTitle}>Ranking acumulado</Text>
+        <Text style={styles.historyDescription}>Todas las fechas de la división</Text>
+        {history.loading ? <Text style={styles.historyDescription}>Cargando historial…</Text> : history.error ? <Text style={styles.historyDescription}>No se pudo cargar el historial de votos.</Text> : <>
+          <Text style={styles.historyHeading}>Más veces jugador de la fecha</Text>
+          <VoteRankingTable rows={rankings.awards} showAwards teams={teams} />
+          <Text style={styles.historyHeading}>Más votos acumulados</Text>
+          <VoteRankingTable rows={rankings.votes} teams={teams} />
+          <Pressable accessibilityRole="button" accessibilityState={{ expanded: showAllHistory }} onPress={() => setShowAllHistory(value => !value)} style={{ paddingVertical: 14 }}>
+            <Text style={{ color: "#d5eaff", fontWeight: "800" }}>{showAllHistory ? "Mostrar top 5" : "Ver todos los jugadores votados"}</Text>
+          </Pressable>
+        </>}
+      </View>}
+      {mode === "round" && !history.loading && !history.error && <PollWinners history={history} players={players} teams={teams} />}
+    </>;
+
   return (
     <View style={styles.container}>
-      <FlatList
-        data={filteredPlayers}
-        keyExtractor={(item) => item.id}
-        contentContainerStyle={{ paddingBottom: 24 }}
-        ListHeaderComponent={headerComponent}
-        ListEmptyComponent={<Text style={styles.emptyCard}>Selecciona un equipo para ver sus jugadores.</Text>}
+      <FlatList data={choosing && selectedTeam ? filteredPlayers : []} keyExtractor={item => item.id} ListHeaderComponent={headerComponent} ListFooterComponent={footerComponent}
+        contentContainerStyle={styles.content} ListEmptyComponent={choosing && selectedTeam ? <Text style={styles.emptyCard}>No hay jugadores cargados en este plantel.</Text> : null}
         renderItem={({ item }) => {
-          const avatar = safeImage(item.photoUrl || item.photoURL || "", FALLBACK_PLAYER);
+          const playerVotes = votosPorJugador[item.id] || 0;
           return (
-            <LinearGradient colors={["#042C63", "#0B4FA7"]} style={styles.card}>
-              <Image source={avatar} style={styles.avatar} />
-              <View style={{ flex: 1 }}>
+            <View style={styles.card}>
+              <Image source={safeImage(item.photoUrl || item.photoURL, FALLBACK_PLAYER)} style={styles.avatar} />
+              <View style={styles.flex}>
                 <Text style={styles.name}>{item.name}</Text>
-                {!!item.teamName && <Text style={styles.sub}>{item.teamName}</Text>}
+                {votacion && <Text style={styles.sub}>{playerVotes} {playerVotes === 1 ? "voto" : "votos"}</Text>}
               </View>
-              {votacion ? (
-                <TouchableOpacity
-                  style={[styles.voteBtn, (submitting === item.id || yaVoto.has(userId)) && styles.voteBtnDisabled]}
-                  disabled={!!submitting || yaVoto.has(userId)}
-                  onPress={() => onVote(item.id)}
-                >
-                  <Text style={styles.voteText}>
-                    {submitting === item.id ? "Enviando..." : yaVoto.has(userId) ? "Votado" : "Votar"}
-                  </Text>
+              {votacion && (myVote ? myVote.jugadorId === item.id && <Text style={styles.myVote}>✓ Tu voto</Text> : canVote ? (
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Votar por ${item.name}`}
+                  style={styles.voteBtn} disabled={!!submitting || !votes} onPress={() => onVote(item.id)}>
+                  <Text style={styles.voteText}>{submitting === item.id ? "Enviando…" : "Votar"}</Text>
                 </TouchableOpacity>
-              ) : (
-                <View style={[styles.voteBtn, styles.voteBtnDisabled]}>
-                  <Text style={styles.voteText}>Sin votacion</Text>
-                </View>
-              )}
-              {votacion ? (
-                <View style={styles.cardVotes}>
-                  <Text style={styles.votesCount}>{votosPorJugador[item.id] || 0}</Text>
-                  {item.teamLogo ? <Image source={item.teamLogo} style={styles.cardTeamLogo} /> : null}
-                </View>
-              ) : null}
-            </LinearGradient>
+              ) : null)}
+            </View>
           );
         }}
       />
+      <Modal visible={pickerOpen} transparent animationType="fade" onRequestClose={() => setPickerOpen(false)}>
+        <View style={styles.overlay}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Cerrar selector" style={StyleSheet.absoluteFill} onPress={() => setPickerOpen(false)} />
+          <View style={styles.sheet}>
+            <View style={styles.sheetHeader}><Text style={styles.sheetTitle}>Elegí un equipo</Text>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Cerrar" style={styles.close} onPress={() => setPickerOpen(false)}>
+                <Ionicons name="close" size={22} color="#264936" />
+              </TouchableOpacity>
+            </View>
+            <ScrollView keyboardShouldPersistTaps="handled" style={{ flexGrow: 0 }}>
+              {teams.map(team => (
+                <TouchableOpacity key={team.id} accessibilityRole="button" accessibilityState={{ selected: team.id === selectedTeam }}
+                  style={[styles.option, team.id === selectedTeam && styles.selectedOption]}
+                  onPress={() => { setSelectedTeam(team.id); setPickerOpen(false); }}>
+                  <Image source={safeImage(team.logoUrl, FALLBACK_TEAM)} resizeMode="contain" style={styles.smallLogo} />
+                  <Text style={styles.teamName}>{team.name || team.nombre || team.id}</Text>
+                  {team.id === selectedTeam && <Ionicons name="checkmark" size={19} color="#24553b" />}
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, padding: 16, backgroundColor: APP_COLORS.fondo },
+  liveLink: { alignSelf: "flex-start", marginTop: 14, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: "#a7d68f" },
+  liveLinkText: { color: "#e4f6d0", fontWeight: "800", fontSize: 14 },
+  historyCard: { backgroundColor: "#0b4b98", borderRadius: 18, padding: 16, marginTop: 16, borderWidth: 1, borderColor: "#326dae" },
+  historyTitle: { fontWeight: "800", fontSize: 19, color: "#fff" },
+  historyHeading: { fontWeight: "800", fontSize: 15, color: "#fff", marginTop: 16, marginBottom: 6 },
+  historyDescription: { color: "#d5eaff", fontSize: 12, marginTop: 3 },
+  historyRow: { flexDirection: "row", alignItems: "center", borderTopWidth: 1, borderColor: "#edf3ea", paddingVertical: 9 },
+  historyPosition: { width: 27, fontWeight: "800", color: "#268040" },
+  historyName: { color: "#173c29", fontWeight: "700", fontSize: 14 },
+  container: { flex: 1, width: "100%", maxWidth: 820, alignSelf: "center", backgroundColor: APP_COLORS.fondo },
   centerContent: { justifyContent: "center", alignItems: "center" },
-  sectionCard: {
-    borderRadius: 22,
-    padding: 16,
-    marginBottom: 16,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.25)",
-    shadowColor: "#02173b",
-    shadowOpacity: 0.2,
-    shadowRadius: 10,
-    elevation: 4,
-    gap: 12,
-  },
-  topTitle: { fontWeight: "800", marginBottom: 8, color: "#E3F2FD", fontSize: 16 },
-  topRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "rgba(255,255,255,0.08)",
-    borderRadius: 14,
-    padding: 10,
-    marginBottom: 6,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.12)",
-    gap: 10,
-  },
-  topRank: { width: 28, textAlign: "center", fontWeight: "800", color: "#fff" },
-  topInfo: { flexDirection: "row", alignItems: "center", flex: 1, gap: 10 },
-  topLogo: { width: 36, height: 36, borderRadius: 18, backgroundColor: "rgba(255,255,255,0.15)" },
-  topName: { fontWeight: "700", color: "#fff" },
-  topTeam: { color: "rgba(255,255,255,0.75)", fontSize: 12 },
-  topVotes: { fontWeight: "700", color: "#CDE9FF" },
-  divRow: { flexDirection: "row", gap: 12, marginBottom: 12, justifyContent: "center" },
-  divBtn: {
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.85)",
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 20,
-    backgroundColor: "rgba(255,255,255,0.3)",
-  },
-  divBtnActive: { backgroundColor: APP_COLORS.campo, borderColor: APP_COLORS.campo },
-  divText: { color: "#f2f7ff", fontWeight: "800" },
-  divTextActive: { color: "#0b1d33" },
-  teamLabel: { fontWeight: "700", color: "#E3F2FD" },
-  teamChips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  teamChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.2)",
-    backgroundColor: "rgba(255,255,255,0.08)",
-  },
-  teamChipActive: { backgroundColor: APP_COLORS.campo, borderColor: APP_COLORS.campo },
-  teamChipText: { color: "#d6edff" },
-  teamChipTextActive: { color: "#fff", fontWeight: "700" },
-  card: {
-    borderRadius: 20,
-    padding: 14,
-    marginBottom: 12,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.2)",
-  },
-  avatar: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: "rgba(255,255,255,0.2)",
-  },
-  name: { fontWeight: "700", color: "#fff" },
-  sub: { color: "rgba(255,255,255,0.7)" },
-  voteBtn: {
-    backgroundColor: APP_COLORS.campo,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 12,
-  },
-  voteBtnDisabled: { opacity: 0.6 },
-  voteText: { color: "#fff", fontWeight: "700" },
-  cardVotes: { alignItems: "center", marginLeft: 12 },
-  votesCount: { marginBottom: 4, fontWeight: "800", color: "#fff" },
-  cardTeamLogo: { width: 28, height: 28, borderRadius: 14, backgroundColor: "rgba(255,255,255,0.15)" },
-  empty: { textAlign: "center", color: APP_COLORS.texto, marginTop: 20 },
-  emptyCard: { textAlign: "center", color: "#dfefff", marginTop: 8 },
+  content: { padding: 16, paddingBottom: 32 },
+  flex: { flex: 1, minWidth: 0 },
+  divRow: { flexDirection: "row", gap: 8, marginBottom: 12 },
+  divBtn: { minHeight: 44, justifyContent: "center", paddingHorizontal: 16, borderWidth: 1, borderColor: "#c5d7ca", borderRadius: 18, backgroundColor: "#fff" },
+  selectedDiv: { backgroundColor: APP_COLORS.campo, borderColor: APP_COLORS.campo },
+  divText: { color: "#21452c", fontWeight: "700" },
+  white: { color: "#fff" },
+  voteHeader: { backgroundColor: "#0b4b98", borderRadius: 18, padding: 16 },
+  headingRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  heading: { flex: 1, color: "#fff", fontSize: 21, fontWeight: "800" },
+  status: { color: "#dcece1", fontSize: 14, lineHeight: 20, marginTop: 7 },
+  rankingToggle: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44, borderTopWidth: 1, borderColor: "#426c56", marginTop: 12 },
+  rankingLabel: { flex: 1, color: "#e4f6d0", fontSize: 14, fontWeight: "700" },
+  rankRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 6 },
+  rank: { color: "#d4eeac", fontWeight: "800", minWidth: 18 },
+  rankName: { color: "#fff", fontWeight: "700", fontSize: 15 },
+  rankTeam: { color: "#dcece1", fontSize: 13 },
+  smallLogo: { width: 26, height: 26 },
+  label: { marginTop: 18, marginBottom: 7, fontSize: 17, fontWeight: "800", color: "#173b28" },
+  picker: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 48, backgroundColor: "#fff", borderWidth: 1, borderColor: "#a9c1ae", paddingHorizontal: 13, borderRadius: 12, marginBottom: 12 },
+  teamName: { flex: 1, color: "#173b28", fontSize: 15, fontWeight: "700" },
+  card: { flexDirection: "row", alignItems: "center", gap: 12, borderRadius: 14, padding: 12, backgroundColor: "#fff", borderWidth: 1, borderColor: "#d5e1d7", marginBottom: 8 },
+  avatar: { width: 42, height: 42, borderRadius: 21, backgroundColor: "#e3eee6" },
+  name: { fontSize: 16, fontWeight: "700", color: "#192f23" },
+  sub: { fontSize: 13, color: "#4e6355", marginTop: 3 },
+  voteBtn: { backgroundColor: "#21643b", justifyContent: "center", minHeight: 44, paddingHorizontal: 14, borderRadius: 10 },
+  voteText: { color: "#fff", fontSize: 14, fontWeight: "700" },
+  myVote: { color: "#23653b", fontWeight: "700" },
+  emptyCard: { color: "#4c6254", padding: 16, textAlign: "center" },
+  overlay: { flex: 1, justifyContent: "center", alignItems: "center", padding: 20, backgroundColor: "rgba(8, 22, 13, 0.48)" },
+  sheet: { width: "100%", maxWidth: 420, maxHeight: "78%", borderRadius: 20, backgroundColor: "#fff", padding: 16 },
+  sheetHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 6 },
+  sheetTitle: { fontSize: 19, fontWeight: "800", color: "#173b28" },
+  close: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  option: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 48, paddingHorizontal: 10, borderRadius: 10 },
+  selectedOption: { backgroundColor: "#e5f1e7" },
 });
 
 

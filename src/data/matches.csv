@@ -5,7 +5,7 @@ division;match_id;date_iso;fecha_numero;local_id;visitante_id;goles_local;goles_
 # fecha_numero: N�mero de fecha/jornada. Solo n�meros.
 # local_id / visitante_id: team_id existentes en teams.csv para local y visitante.
 # goles_local / goles_visitante: Cantidad final de goles (n�mero entero).
-# eventos: JSON stringificado con objetos { "tipo": "gol", "jugadorId": "player_id", "minuto": 12 }. "minuto" es opcional.
+# eventos: JSON stringificado con { "tipo": "gol", "jugadorId": "player_id", "golLocal": true, "golVisitante": false, "autogol": false, "minuto": 12 }. Las banderas indican a qué equipo se acredita; "autogol" es opcional y no suma al ranking personal. "minuto" también es opcional.
 A;sancarlos_horqueta;San Carlos 4-1 Horqueta Wanderers;1;sancarlos;horqueta;4;1;[{"tipo":"gol","jugadorId":"sancarlos_coccolo"},{"tipo":"gol","jugadorId":"sancarlos_coccolo"},{"tipo":"gol","jugadorId":"sancarlos_cabrera"},{"tipo":"gol","jugadorId":"horqueta_tatan"},{"tipo":"gol","jugadorId":"sancarlos_castrillo"}]
 A;penarol_juventud;Penarol 2-1 Juventud;1;penarol;juventud;2;1;[{"tipo":"gol","jugadorId":"penarol_lopez"},{"tipo":"gol","jugadorId":"penarol_sosa"},{"tipo":"gol","jugadorId":"juventud_ferreira"}]
 A;elgeneral_maracana;El General 1-1 Maracana;1;elgeneral;maracana;1;1;[{"tipo":"gol","jugadorId":"elgeneral_rodriguez"},{"tipo":"gol","jugadorId":"maracana_ortiz"}]

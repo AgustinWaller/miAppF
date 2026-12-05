@@ -84,6 +84,7 @@ const NOTIFICATION_BUILDERS = {
 };
 
 async function scheduleNotificationWithPrefs(type, payload = {}, options = {}) {
+  if (Platform.OS === "web") return null;
   const allowed = options.force || (await shouldSendNotification(type));
   if (!allowed || !NOTIFICATION_BUILDERS[type]) return null;
 
@@ -111,16 +112,15 @@ export async function scheduleVoteReminder({ votacionId, division, cierra }) {
   const closeDate = parseDate(cierra);
   if (closeDate) {
     const candidate = closeDate.getTime() - 10 * 60 * 1000;
-    if (candidate > now) {
-      when = candidate;
-    }
+    if (candidate <= now) return null;
+    when = candidate;
   }
 
   const triggerDate = new Date(Math.max(when, now + 5 * 60 * 1000));
   return scheduleNotificationWithPrefs(
     "voteOpen",
     { division, votacionId },
-    { trigger: triggerDate }
+    { trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: triggerDate } }
   );
 }
 

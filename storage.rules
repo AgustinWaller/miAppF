@@ -1,0 +1,19 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /profiles/{file} {
+      allow read: if request.auth != null;
+      allow create, update: if request.auth != null && file == request.auth.uid + '.jpg'
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+      allow delete: if request.auth != null && file == request.auth.uid + '.jpg';
+    }
+    match /players/{playerId}/{imageId} {
+      allow read: if true;
+      allow create: if request.auth != null
+        && firestore.get(/databases/(default)/documents/profiles/$(request.auth.uid)).data.role == 'admin'
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+    }
+  }
+}

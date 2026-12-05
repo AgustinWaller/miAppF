@@ -1,44 +1,62 @@
 import "react-native-gesture-handler";
 import React, { useEffect, useState } from "react";
-import { Platform } from "react-native";
+import { Platform, Text } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { NavigationContainer, DefaultTheme } from "@react-navigation/native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { createDrawerNavigator } from "@react-navigation/drawer";
+import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
+import { Ionicons } from "@expo/vector-icons";
+import { useFonts } from "expo-font";
 import { StatusBar } from "expo-status-bar";
 import * as Notifications from "expo-notifications";
 import { collection, onSnapshot } from "firebase/firestore";
 
 import NewsScreen from "./src/screens/NewsScreen";
-import MatchesScreen from "./src/screens/MatchesScreen";
-import StandingsScreen from "./src/screens/StandingsScreen";
-import BestPlayerScreen from "./src/screens/BestPlayerScreen";
+import HomeScreen from "./src/screens/HomeScreen";
 import TeamsScreen from "./src/screens/TeamsScreen";
+import BestPlayerScreen from "./src/screens/BestPlayerScreen";
 import ExtrasScreen from "./src/screens/ExtrasScreen";
+import ScorersScreen from "./src/screens/ScorersScreen";
 import ProfileScreen from "./src/screens/ProfileScreen";
+import MoreScreen from "./src/screens/MoreScreen";
+import ResultsEntryScreen from "./src/screens/ResultsEntryScreen";
+import PollManagementScreen from "./src/screens/PollManagementScreen";
+import CorrespondentsScreen from "./src/screens/CorrespondentsScreen";
 import TeamDetailScreen from "./src/screens/TeamDetailScreen";
+import PlayerDetailScreen from "./src/screens/PlayerDetailScreen";
+import PlayerEntryScreen from "./src/screens/PlayerEntryScreen";
 import ScoreScreen from "./src/screens/ScoreScreen";
 import LoginScreen from "./src/screens/LoginScreen";
 import LogoutScreen from "./src/screens/LogoutScreen";
 import NewsDetailScreen from "./src/screens/NewsDetailScreen";
+import MatchesHubScreen from "./src/screens/MatchesHubScreen";
+import RankingsScreen from "./src/screens/RankingsScreen";
+import FansRankingScreen from "./src/screens/FansRankingScreen";
+import FavoriteTeamScreen from "./src/screens/FavoriteTeamScreen";
 
 import { APP_COLORS } from "./src/theme/colors";
 import RootErrorBoundary from "./src/components/RootErrorBoundary";
-import { loadFavoriteTeams, subscribeFavorites } from "./src/utils/favoritesStorage";
+import { addFavoriteTeam, loadFavoriteTeams, subscribeFavorites } from "./src/utils/favoritesStorage";
+import { getFavoriteTeam } from "./src/services/teamFavorites";
 
 import { db, auth } from "./src/services/firebase";
 import { onAuthStateChanged } from "firebase/auth";
+import { listenPolls } from "./src/services/votacion";
+import { instant, phase } from "./src/utils/pollWindow";
+import { ensureNotificationSetup } from "./src/utils/notifications";
 
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowAlert: true,
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-  }),
-});
+if (Platform.OS !== "web") {
+  Notifications.setNotificationHandler({
+    handleNotification: async () => ({
+      shouldShowAlert: true,
+      shouldPlaySound: true,
+      shouldSetBadge: false,
+    }),
+  });
+}
 
-const Drawer = createDrawerNavigator();
+const Tabs = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
 
 const navTheme = {
@@ -53,33 +71,33 @@ const navTheme = {
   },
 };
 
-function MainDrawer() {
+function MainTabs() {
   return (
-    <Drawer.Navigator
-      initialRouteName="Inicio"
+    <Tabs.Navigator
+      initialRouteName="Home"
       screenOptions={{
         headerStyle: { backgroundColor: APP_COLORS.campo },
         headerTintColor: APP_COLORS.blanco,
         headerTitleAlign: "center",
-        drawerActiveTintColor: APP_COLORS.campo,
-        drawerInactiveTintColor: APP_COLORS.texto,
-        drawerStyle: { backgroundColor: "#E3F2FD" },
-        drawerLabelStyle: { fontWeight: "600" },
+        tabBarActiveTintColor: APP_COLORS.campo,
+        tabBarInactiveTintColor: "#78847b",
+        tabBarStyle: { height: 64, paddingTop: 6, paddingBottom: 7, backgroundColor: "#fff", borderTopColor: "#dcecdf" },
+        tabBarLabelStyle: { fontSize: 10, fontWeight: "700" },
+        tabBarHideOnKeyboard: true,
+        sceneStyle: { backgroundColor: APP_COLORS.fondo },
       }}
     >
-      <Drawer.Screen name="Perfil" component={ProfileScreen} />
-      <Drawer.Screen name="Inicio" component={NewsScreen} initialParams={{ division: "A" }} />
-      <Drawer.Screen name="Partidos" component={MatchesScreen} initialParams={{ division: "A" }} />
-      <Drawer.Screen name="Tabla de posiciones" component={StandingsScreen} initialParams={{ division: "A" }} />
-      <Drawer.Screen name="Jugador de la fecha" component={BestPlayerScreen} initialParams={{ division: "A" }} />
-      <Drawer.Screen name="Equipos" component={TeamsScreen} initialParams={{ division: "A" }} />
-      <Drawer.Screen name="Resumen" component={ExtrasScreen} initialParams={{ division: "A" }} />
-      <Drawer.Screen name="Cerrar sesion" component={LogoutScreen} />
-    </Drawer.Navigator>
+      <Tabs.Screen name="Home" component={HomeScreen} options={{ title: "Inicio", tabBarIcon: ({ color, size }) => <Ionicons name="home-outline" color={color} size={size} /> }} />
+      <Tabs.Screen name="Matches" component={MatchesHubScreen} options={{ title: "Partidos", tabBarIcon: ({ color, size }) => <Ionicons name="football-outline" color={color} size={size} /> }} />
+      <Tabs.Screen name="Teams" component={TeamsScreen} options={{ title: "Equipos", tabBarIcon: ({ color, size }) => <Ionicons name="shield-outline" color={color} size={size} /> }} />
+      <Tabs.Screen name="Rankings" component={RankingsScreen} options={{ title: "Rankings", tabBarIcon: ({ color, size }) => <Ionicons name="podium-outline" color={color} size={size} /> }} />
+      <Tabs.Screen name="More" component={MoreScreen} options={{ title: "Más", tabBarIcon: ({ color, size }) => <Ionicons name="menu-outline" color={color} size={size} /> }} />
+    </Tabs.Navigator>
   );
 }
 
 export default function App() {
+  const [iconsLoaded, iconsError] = useFonts(Ionicons.font);
   const [user, setUser] = useState(null);
   const [loadingAuth, setLoadingAuth] = useState(true);
 
@@ -105,10 +123,46 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (!user || Platform.OS === "web") return;
+    let active = true;
+    const known = new Map();
+    const stops = ["A", "B"].map(division => listenPolls(division, async polls => {
+      try {
+        const permission = await ensureNotificationSetup();
+        if (!active || !permission) return;
+        for (const poll of polls) {
+          const id = `poll-close-${poll.id}`;
+          const end = instant(poll.cierra);
+          const state = phase(poll);
+          const previous = known.get(poll.id);
+          if (state === "abierta" || state === "programada") {
+            if (Number.isFinite(end) && end > Date.now() && previous?.end !== end) {
+              await Notifications.cancelScheduledNotificationAsync(id).catch(() => {});
+              await Notifications.scheduleNotificationAsync({
+                identifier: id,
+                content: { title: "Terminó la votación", body: `División ${division}. Entrá para ver los resultados.`, sound: "default" },
+                trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(end) },
+              });
+            }
+          } else if (state === "cerrada" && previous && previous.state !== "cerrada" && end > Date.now()) {
+            await Notifications.cancelScheduledNotificationAsync(id).catch(() => {});
+            await Notifications.scheduleNotificationAsync({ identifier: id, content: { title: "Terminó la votación", body: `División ${division}. Entrá para ver los resultados.`, sound: "default" }, trigger: null });
+          }
+          known.set(poll.id, { state, end });
+        }
+      } catch (error) {
+        console.warn("No se pudo programar el aviso de votación", error);
+      }
+    }, error => console.warn("No se pudieron consultar las votaciones", error)));
+    return () => { active = false; stops.forEach(stop => stop()); };
+  }, [user]);
+
+  useEffect(() => {
     let unsubscribeMatches = null;
     let unsubscribeFavorites = null;
+    let active = true;
     const lastSignature = new Map();
-    const userId = auth.currentUser?.uid || null;
+    const userId = user?.uid || null;
 
     const attachMatchListener = (favoriteList) => {
       if (unsubscribeMatches) {
@@ -139,7 +193,7 @@ export default function App() {
 
           const previous = lastSignature.get(change.doc.id);
 
-          if (change.type === "modified" && signature !== previous) {
+          if (Platform.OS !== "web" && change.type === "modified" && signature !== previous) {
             const title = "Partido actualizado";
             const body = `${data.localName || data.localId || ""} ${data.golesLocal ?? "-"} - ${
               data.golesVisitante ?? "-"
@@ -158,36 +212,61 @@ export default function App() {
 
     const setup = async () => {
       const initial = await loadFavoriteTeams(userId);
+      if (!active) return;
       attachMatchListener(initial);
       unsubscribeFavorites = subscribeFavorites(userId, (list) => attachMatchListener(list));
+      if (userId) {
+        const remoteFavorite = await getFavoriteTeam(userId);
+        if (active && remoteFavorite && !initial.includes(remoteFavorite)) {
+          await addFavoriteTeam(userId, remoteFavorite);
+        }
+      }
     };
     setup().catch(() => {});
 
     return () => {
+      active = false;
       if (unsubscribeFavorites) unsubscribeFavorites();
       if (unsubscribeMatches) unsubscribeMatches();
     };
   }, [user]);
 
+  if (!iconsLoaded && !iconsError) return null;
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <RootErrorBoundary>
           <NavigationContainer theme={navTheme}>
             <Stack.Navigator
-              screenOptions={{
+              screenOptions={({ navigation }) => ({
+                headerLeft: Platform.OS === "web" && navigation.canGoBack() ? () => (
+                  <Text accessibilityRole="button" onPress={() => navigation.goBack()} style={{ color: "white", fontSize: 16, fontWeight: "700", marginRight: 16, cursor: "pointer" }}>← Volver</Text>
+                ) : undefined,
                 headerStyle: { backgroundColor: APP_COLORS.campo },
                 headerTintColor: APP_COLORS.blanco,
-              }}
+              })}
             >
               {loadingAuth ? (
                 <Stack.Screen name="Loading" component={() => null} options={{ headerShown: false }} />
               ) : user ? (
                 <>
-                  <Stack.Screen name="Main" component={MainDrawer} options={{ headerShown: false }} />
+                  <Stack.Screen name="Main" component={MainTabs} options={{ headerShown: false }} />
                   <Stack.Screen name="TeamDetail" component={TeamDetailScreen} options={{ title: "Equipo" }} />
+                  <Stack.Screen name="PlayerDetail" component={PlayerDetailScreen} options={{ title: "Jugador" }} />
+                  <Stack.Screen name="PlayerEntry" component={PlayerEntryScreen} options={{ title: "Plantel" }} />
                   <Stack.Screen name="ScoreDetail" component={ScoreScreen} options={{ title: "Resultado" }} />
                   <Stack.Screen name="NewsDetail" component={NewsDetailScreen} options={{ title: "Noticia" }} />
+                  <Stack.Screen name="News" component={NewsScreen} options={{ title: "Noticias" }} />
+                  <Stack.Screen name="Profile" component={ProfileScreen} options={{ title: "Mi perfil" }} />
+                  <Stack.Screen name="FavoriteTeam" component={FavoriteTeamScreen} options={{ title: "Mi equipo favorito" }} />
+                  <Stack.Screen name="FansRanking" component={FansRankingScreen} options={{ title: "Hinchadas" }} />
+                  <Stack.Screen name="BestPlayer" component={BestPlayerScreen} options={{ title: "Jugador de la fecha" }} />
+                  <Stack.Screen name="Scorers" component={ScorersScreen} options={{ title: "Goleadores" }} />
+                  <Stack.Screen name="Extras" component={ExtrasScreen} options={{ title: "Resumen" }} />
+                  <Stack.Screen name="ResultsEntry" component={ResultsEntryScreen} options={{ title: "Herramientas de cancha" }} />
+                  <Stack.Screen name="PollManagement" component={PollManagementScreen} options={{ title: "Votaciones" }} />
+                  <Stack.Screen name="Correspondents" component={CorrespondentsScreen} options={{ title: "Corresponsales" }} />
+                  <Stack.Screen name="Logout" component={LogoutScreen} options={{ title: "Cerrar sesión" }} />
                 </>
               ) : (
                 <Stack.Screen name="Login" component={LoginScreen} options={{ headerShown: false }} />

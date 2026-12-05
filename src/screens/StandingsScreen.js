@@ -7,11 +7,15 @@ import {
   FlatList,
   ActivityIndicator,
   TouchableOpacity,
+  Pressable,
+  useWindowDimensions,
   Image,
-  Share,
   ScrollView,
 } from "react-native";
+import { shareContent } from "../utils/share";
+import { showMessage } from "../utils/userMessage";
 import { LinearGradient } from "expo-linear-gradient";
+import { useFocusEffect } from "@react-navigation/native";
 import { APP_COLORS } from "../theme/colors";
 import { getMatchesByDivision } from "../services/matches";
 import { getTeamsByDivision } from "../services/teams";
@@ -49,7 +53,7 @@ const STAT_FIELDS = [
 ];
 const STAT_CELL_WIDTH = 54;
 
-function buildTableFromMatches(matches) {
+function buildTableFromMatches(matches, teams = []) {
   const table = new Map();
   const ensure = (teamId, name = teamId) => {
     if (!table.has(teamId)) {
@@ -58,7 +62,10 @@ function buildTableFromMatches(matches) {
     return table.get(teamId);
   };
 
+  teams.forEach((team) => ensure(team.id, team.name || team.id));
+
   matches.forEach((m) => {
+    if (!m.hasResult || m.enJuego === true) return;
     const L = ensure(m.localId, resolveTeamName(m.localId, m.localName));
     const V = ensure(m.visitanteId, resolveTeamName(m.visitanteId, m.visitanteName));
 
@@ -99,8 +106,11 @@ function buildTableFromMatches(matches) {
   );
 }
 
-export default function StandingsScreen() {
-  const [division, setDivision] = useState("A");
+export default function StandingsScreen({ route }) {
+  const { width } = useWindowDimensions();
+  const compact = width < 560;
+  const [division, setDivision] = useState(route?.params?.division || "A");
+  useEffect(() => { if (route?.params?.division) setDivision(route.params.division); }, [route?.params?.division]);
   const [loading, setLoading] = useState(true);
   const [rows, setRows] = useState([]);
   const [error, setError] = useState(null);
@@ -115,7 +125,7 @@ export default function StandingsScreen() {
         getTeamsByDivision(division),
       ]);
       setTeamDocs(teams);
-      setRows(buildTableFromMatches(matches));
+      setRows(buildTableFromMatches(matches, teams));
     } catch (e) {
       console.error("Error cargando tabla", e);
       setError("Error al cargar");
@@ -125,9 +135,7 @@ export default function StandingsScreen() {
     }
   }, [division]);
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  useFocusEffect(useCallback(() => { load(); }, [load]));
 
   const teamsLookup = useMemo(() => {
     const map = new Map();
@@ -147,10 +155,10 @@ export default function StandingsScreen() {
           `${idx + 1}. ${team.name} - ${team.pts} pts (PJ ${team.pj}, GF ${team.gf}, GC ${team.gc})`
       )
       .join("\n");
-    Share.share({
+    shareContent({
       title: `Tabla Division ${division}`,
       message: `Tabla Division ${division}\n${payload}`,
-    }).catch(() => {});
+    }).catch(() => showMessage("Error", "No se pudo compartir la tabla."));
   }, [rows, division]);
 
   const renderRow = ({ item, index }) => {
@@ -190,6 +198,34 @@ export default function StandingsScreen() {
     );
   };
 
+  const renderCompactRow = ({ item, index }) => {
+    const doc = teamsLookup.get(item.teamId) || teamsLookup.get(normalizeKey(item.teamId));
+    const logo = safeImage(doc?.logoUrl || doc?.logoURL || doc?.logo || "", FALLBACK_TEAM);
+    return (
+      <View
+        style={styles.compactCard}
+      >
+        <View style={styles.compactMainRow}>
+          <Text style={styles.compactPosition}>{index + 1}</Text>
+          <Image source={logo} style={styles.compactLogo} />
+          <Text style={styles.compactTeamName} numberOfLines={1}>{item.name}</Text>
+          <View style={styles.compactPoints}>
+            <Text style={styles.compactPointsValue}>{item.pts}</Text>
+            <Text style={styles.compactPointsLabel}>PTS</Text>
+          </View>
+        </View>
+        <View style={styles.compactStats}>
+            {STAT_FIELDS.filter((field) => field.key !== "pts").map((field) => (
+              <View key={field.key} style={styles.compactStat}>
+                <Text style={styles.compactStatValue}>{item[field.key]}</Text>
+                <Text style={styles.compactStatLabel}>{field.label}</Text>
+              </View>
+            ))}
+        </View>
+      </View>
+    );
+  };
+
   return (
     <View style={styles.container}>
       <View style={styles.divRow}>
@@ -215,37 +251,53 @@ export default function StandingsScreen() {
           {error}. Toca para reintentar.
         </Text>
       ) : (
-        <LinearGradient colors={["#042C63", "#0B4FA7"]} style={styles.tableCard}>
-          <Text style={styles.tableTitle}>Tabla de posiciones</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-            <View style={styles.tableInner}>
-              <View style={styles.headerRow}>
-                <Text style={[styles.headerCell, styles.headerTeam]}>Equipo</Text>
-                {STAT_FIELDS.map((field, idx) => (
-                  <View
-                    key={field.key}
-                    style={[
-                      styles.headerStatCell,
-                      idx > 0 && styles.headerDivider,
-                      field.key === "pts" && styles.pointsHeaderCell,
-                    ]}
-                  >
-                    <Text style={[styles.headerCell, field.key === "pts" && styles.pointsCell]}>
-                      {field.label}
-                    </Text>
-                  </View>
-                ))}
-              </View>
-              <FlatList
-                data={rows}
-                keyExtractor={(r) => r.teamId}
-                renderItem={renderRow}
-                ListEmptyComponent={<Text style={styles.empty}>Sin datos.</Text>}
-                contentContainerStyle={{ paddingBottom: 24 }}
-              />
+        compact ? (
+          <>
+            <View style={styles.compactHeader}>
+              <Text style={styles.compactTitle}>Tabla · División {division}</Text>
+              <Text style={styles.compactSubtitle}>PJ: jugados · PG: ganados · PE: empatados · PP: perdidos{"\n"}GF: goles a favor · GC: goles en contra · DG: diferencia</Text>
             </View>
-          </ScrollView>
-        </LinearGradient>
+            <FlatList
+              data={rows}
+              keyExtractor={(r) => r.teamId}
+              renderItem={renderCompactRow}
+              ListEmptyComponent={<Text style={styles.empty}>Todavía no hay equipos o resultados.</Text>}
+              contentContainerStyle={{ paddingBottom: 24 }}
+            />
+          </>
+        ) : (
+          <LinearGradient colors={["#042C63", "#0B4FA7"]} style={styles.tableCard}>
+            <Text style={styles.tableTitle}>Tabla de posiciones</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              <View style={styles.tableInner}>
+                <View style={styles.headerRow}>
+                  <Text style={[styles.headerCell, styles.headerTeam]}>Equipo</Text>
+                  {STAT_FIELDS.map((field, idx) => (
+                    <View
+                      key={field.key}
+                      style={[
+                        styles.headerStatCell,
+                        idx > 0 && styles.headerDivider,
+                        field.key === "pts" && styles.pointsHeaderCell,
+                      ]}
+                    >
+                      <Text style={[styles.headerCell, field.key === "pts" && styles.pointsCell]}>
+                        {field.label}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+                <FlatList
+                  data={rows}
+                  keyExtractor={(r) => r.teamId}
+                  renderItem={renderRow}
+                  ListEmptyComponent={<Text style={styles.empty}>Sin datos.</Text>}
+                  contentContainerStyle={{ paddingBottom: 24 }}
+                />
+              </View>
+            </ScrollView>
+          </LinearGradient>
+        )
       )}
     </View>
   );
@@ -344,7 +396,23 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "600",
   },
-  pointsWrapper: { backgroundColor: "rgba(4,44,99,0.08)", borderRadius: 6 },
+  pointsWrapper: { backgroundColor: "#0b4b98", borderRadius: 6 },
   pointsCell: { color: "#fff", fontWeight: "800" },
   empty: { textAlign: "center", marginTop: 32, color: APP_COLORS.texto },
+  compactHeader: { paddingVertical: 10, paddingHorizontal: 4 },
+  compactTitle: { color: APP_COLORS.texto, fontSize: 20, fontWeight: "800" },
+  compactSubtitle: { color: "#64756a", marginTop: 3, fontSize: 12 },
+  compactCard: { backgroundColor: "#0b4b98", borderRadius: 16, padding: 12, marginBottom: 9, borderWidth: 1, borderColor: "#336caf" },
+  compactMainRow: { flexDirection: "row", alignItems: "center", gap: 9 },
+  compactPosition: { width: 22, color: "#d7eaff", fontWeight: "800", textAlign: "center" },
+  compactLogo: { width: 36, height: 36, borderRadius: 18, backgroundColor: APP_COLORS.cielo },
+  compactTeamName: { flex: 1, color: "#fff", fontWeight: "700", fontSize: 14 },
+  compactPoints: { minWidth: 48, alignItems: "center", borderRadius: 11, backgroundColor: "#eaf5eb", paddingVertical: 5, paddingHorizontal: 8 },
+  compactPointsValue: { color: APP_COLORS.campo, fontSize: 18, fontWeight: "900" },
+  compactPointsLabel: { color: "#64756a", fontSize: 9, fontWeight: "800" },
+  compactHint: { color: "#758078", fontSize: 10, marginTop: 6, marginLeft: 32 },
+  compactStats: { flexDirection: "row", justifyContent: "space-between", marginTop: 10, borderTopWidth: 1, borderColor: "#6a91bd", paddingTop: 9 },
+  compactStat: { alignItems: "center", minWidth: 30 },
+  compactStatValue: { color: "#fff", fontWeight: "800", fontSize: 13 },
+  compactStatLabel: { color: "#d2e7fc", fontSize: 10, marginTop: 2 },
 });
