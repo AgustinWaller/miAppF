@@ -1,3 +1,4 @@
+import { matchLabel, matchSchedule, resolution, winner } from "../utils/season";
 ﻿import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   View,
@@ -296,7 +297,7 @@ export default function ScoreScreen({ route }) {
 
     if (isGoal && (teamSide === "local" || teamSide === "visitante")) {
       const isLocalEvent = teamSide === "local";
-      const gradientColors = isLocalEvent ? ["#246047", "#113e2d"] : ["#113e2d", "#246047"];
+      const gradientColors = isLocalEvent ? [APP_COLORS.azulMedio, APP_COLORS.azulProfundo] : [APP_COLORS.azulProfundo, APP_COLORS.azulMedio];
       return (
         <LinearGradient
           key={`${match.id}-ev-${index}`}
@@ -377,7 +378,7 @@ export default function ScoreScreen({ route }) {
       <View style={styles.scoreWrapper}>
         <View ref={shareCardRef} collapsable={false}>
           <LinearGradient
-            colors={["#113e2d", "#246047"]}
+            colors={[APP_COLORS.azulProfundo, APP_COLORS.azulMedio]}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 0 }}
             style={styles.scoreCard}
@@ -402,9 +403,8 @@ export default function ScoreScreen({ route }) {
                 <Image source={visitanteLogo} resizeMode="contain" style={styles.scoreLogo} />
               </View>
             </View>
-            {match.fechaCalendario ? (
-              <Text style={styles.scoreDate}>{match.fechaCalendario}</Text>
-            ) : null}
+            <Text style={styles.scoreDate}>{matchLabel(match)}{"\n"}{matchSchedule(match)}</Text>
+            {!!resolution(match) && <Text style={styles.scoreDate}>{resolution(match)} · {winner(match)===match.localId?local:visitante}</Text>}
           </LinearGradient>
         </View>
         <TouchableOpacity
@@ -424,7 +424,7 @@ export default function ScoreScreen({ route }) {
       </View>
 
       <LinearGradient
-        colors={["#113e2d", "#155E30"]}
+        colors={[APP_COLORS.azulProfundo, APP_COLORS.azulOscuro]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 0 }}
         style={styles.eventsBanner}
@@ -522,7 +522,7 @@ const styles = StyleSheet.create({
   },
   scoreNumber: { fontSize: 32, fontWeight: "800", color: "#fff" },
   scoreDash: { marginHorizontal: 8, fontSize: 22, fontWeight: "700", color: "#fff" },
-  scoreDate: { textAlign: "center", color: "#deeadc", marginTop: 8, fontWeight: "600" },
+  scoreDate: { textAlign: "center", color: APP_COLORS.suave, marginTop: 8, fontWeight: "600" },
   shareResultButton: {
     marginTop: 12,
     backgroundColor: APP_COLORS.campo,
@@ -554,7 +554,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 12,
     borderBottomWidth: 0.5,
-    borderColor: "#C8E6C9",
+    borderColor: APP_COLORS.borde,
     backgroundColor: APP_COLORS.blanco,
     borderRadius: 12,
     marginBottom: 8,
@@ -584,7 +584,7 @@ const styles = StyleSheet.create({
   goalInfoRight: { alignItems: "flex-end" },
   goalPlayer: { color: "#fff", fontWeight: "700", fontSize: 15 },
   goalPlayerRight: { textAlign: "right" },
-  goalMinute: { color: "#deeadc", fontSize: 12 },
+  goalMinute: { color: APP_COLORS.suave, fontSize: 12 },
   empty: { textAlign: "center", color: APP_COLORS.texto, marginTop: 12 },
 });
 

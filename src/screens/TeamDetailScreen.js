@@ -1,3 +1,4 @@
+import { matchLabel, matchSchedule } from "../utils/season";
 import React, { useCallback, useMemo, useState } from "react";
 import { View, Text, FlatList, StyleSheet, Image, ActivityIndicator, TouchableOpacity } from "react-native";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
@@ -91,9 +92,9 @@ export default function TeamDetailScreen({ route }) {
         setLoading(true);
         setError("");
         const [teamsList, playersList, matchesList, newsList] = await Promise.all([
-          getTeamsByDivision(division),
-          getPlayersByDivision(division),
-          getMatchesByDivision(division),
+          getTeamsByDivision("AB"),
+          getPlayersByDivision("AB"),
+          getMatchesByDivision(null),
           getNewsByDivision(division),
         ]);
 
@@ -157,9 +158,7 @@ export default function TeamDetailScreen({ route }) {
           .map((match) => {
             const localDisplay = resolveTeamName(match.localId, teamsLookup);
             const visitanteDisplay = resolveTeamName(match.visitanteId, teamsLookup);
-            const fechaLabel = match.fechaNumero
-              ? `Fecha ${match.fechaNumero}`
-              : formatDate(match.dateIso);
+            const fechaLabel = matchLabel(match)+" · "+matchSchedule(match);
             return {
               ...match,
               isLocal: normalizeKey(match.localId) === normalizedId,
@@ -312,7 +311,7 @@ export default function TeamDetailScreen({ route }) {
             style={styles.matchRow}
             onPress={() =>
               navigation.navigate("ScoreDetail", {
-                division,
+                division: match.divisionId,
                 match,
                 jugadores: divisionPlayers,
               })
@@ -341,7 +340,7 @@ export default function TeamDetailScreen({ route }) {
         <Text style={styles.playerName}>{playerName}</Text>
         <View style={{ alignItems: "flex-end" }}><Text style={styles.goals}>
           {goals} gol{goals === 1 ? "" : "es"}
-        </Text><Text style={{ color: "#60776b", fontSize: 12 }}>{history.loading ? "Cargando votos…" : history.error ? "Votos no disponibles" : `${history.totals[item.id]?.votos || 0} votos totales`}</Text></View>
+        </Text><Text style={{ color: APP_COLORS.textoSecundario, fontSize: 12 }}>{history.loading ? "Cargando votos…" : history.error ? "Votos no disponibles" : `${history.totals[item.id]?.votos || 0} votos totales`}</Text></View>
       </TouchableOpacity>
     );
   };
@@ -370,15 +369,15 @@ const styles = StyleSheet.create({
   scorerRow: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#0b4b98",
+    backgroundColor: APP_COLORS.azulOscuro,
     paddingVertical: 10,
     paddingHorizontal: 12,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: "#C8E6C9",
+    borderColor: APP_COLORS.borde,
     marginTop: 8,
   },
-  rank: { width: 24, fontWeight: "700", color: "#d5eaff" },
+  rank: { width: 24, fontWeight: "700", color: APP_COLORS.textoClaro },
   scorerName: { flex: 1, fontWeight: "600", color: "#fff" },
   scorerGoals: { fontWeight: "700", color: "#fff" },
   playerRow: {
@@ -391,7 +390,7 @@ const styles = StyleSheet.create({
     backgroundColor: APP_COLORS.blanco,
     marginTop: 10,
     borderWidth: 1,
-    borderColor: "#C8E6C9",
+    borderColor: APP_COLORS.borde,
   },
   avatar: { width: 48, height: 48, borderRadius: 24, marginRight: 12, backgroundColor: APP_COLORS.cielo },
   playerName: { flex: 1, fontSize: 14, color: APP_COLORS.texto, fontWeight: "600" },
@@ -400,7 +399,7 @@ const styles = StyleSheet.create({
     backgroundColor: APP_COLORS.blanco,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#C8E6C9",
+    borderColor: APP_COLORS.borde,
     padding: 12,
     marginTop: 8,
   },
@@ -431,7 +430,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: APP_COLORS.blanco,
     borderWidth: 1,
-    borderColor: "#C8E6C9",
+    borderColor: APP_COLORS.borde,
   },
   matchLabel: { fontWeight: "700", color: APP_COLORS.campo, marginBottom: 4 },
   matchText: { color: APP_COLORS.texto, fontWeight: "600" },

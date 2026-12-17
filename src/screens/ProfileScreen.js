@@ -180,7 +180,7 @@ export default function ProfileScreen() {
           setDisplayName(text);
         }}
         placeholder="Ej: Juan P."
-        placeholderTextColor="#8fa08f"
+        placeholderTextColor={APP_COLORS.textoSecundario}
       />
       <Text style={styles.hint}>Este nombre sera visible en comentarios y rankings.</Text>
 
@@ -268,7 +268,7 @@ const styles = StyleSheet.create({
   },
   hint: { color: "#607d8b", fontSize: 12, marginTop: 4 },
   readonly: {
-    backgroundColor: "#dcedc8",
+    backgroundColor: APP_COLORS.suave,
     padding: 12,
     borderRadius: 10,
     color: APP_COLORS.texto,

@@ -1,3 +1,5 @@
+import { CUPS, LEAGUES, ORDER, isRegular, matchLabel, matchSchedule, resolution } from "../utils/season";
+import CompetitionPicker from "../components/CompetitionPicker";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -21,16 +23,6 @@ import { getTeamsByDivision } from "../services/teams";
 import { getPlayersByDivision } from "../services/players";
 import { APP_COLORS } from "../theme/colors";
 
-const formatDate = (value, round) => {
-  if (!value) return round ? `Fecha ${round}` : "Fecha a confirmar";
-  const raw = typeof value === "string" ? value : "";
-  const match = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (match) return `${match[3]}/${match[2]}/${match[1]}`;
-  const alternate = raw.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
-  if (alternate) return `${alternate[1].padStart(2, "0")}/${alternate[2].padStart(2, "0")}/${alternate[3]}`;
-  if (value?.toDate) return value.toDate().toLocaleDateString("es-UY");
-  return round ? `Fecha ${round}` : "Fecha a confirmar";
-};
 const normalize = (value) => {
   const raw = String(value || "").trim();
   return raw.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -45,11 +37,17 @@ function humanError(error) {
   return error?.message || "No se pudo guardar el resultado.";
 }
 
-export default function ResultsEntryScreen() {
+export default function ResultsEntryScreen({route, navigation}) {
+  const [competition,setCompetition] = useState(route?.params?.competition || "apertura");
+  const league = LEAGUES.includes(competition);
+  const [extraTime, setExtraTime] = useState(false);
+  const [penalties, setPenalties] = useState(["",""]);
   const [profile, setProfile] = useState(null);
   const [profileLoading, setProfileLoading] = useState(true);
-  const [division, setDivision] = useState("A");
-  const [matches, setMatches] = useState([]);
+  const [division, setDivision] = useState(route?.params?.division || "A");
+  const [allMatches, setMatches] = useState([]);
+  const matches = useMemo(()=>allMatches.filter(m=>m.competition===competition), [allMatches,competition]);
+  const regular = matches.filter(isRegular);
   const [teams, setTeams] = useState([]);
   const [players, setPlayers] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -129,14 +127,14 @@ export default function ResultsEntryScreen() {
   const teamsById = useMemo(() => new Map(teams.map((team) => [team.id, team])), [teams]);
   const playersById = useMemo(() => new Map(players.map((player) => [String(player.id), player])), [players]);
   const playersForTeam = useCallback((teamId) => players.filter((player) => normalize(player.teamId) === normalize(teamId)), [players]);
-  const rounds = useMemo(() => [...new Set(matches.map(match => Number(match.fechaNumero)).filter(n => Number.isInteger(n) && n > 0))].sort((a, b) => b - a), [matches]);
-  const suggestedRound = [...matches].filter(match => !match.hasResult && Number(match.fechaNumero) > 0)
+  const rounds = useMemo(() => [...new Set(matches.filter(isRegular).map(match => Number(match.fechaNumero)).filter(n => Number.isInteger(n) && n > 0))].sort((a, b) => b - a), [matches]);
+  const suggestedRound = [...regular].filter(match => !match.hasResult && Number(match.fechaNumero) > 0)
     .sort((a, b) => Number(a.fechaNumero) - Number(b.fechaNumero))[0]?.fechaNumero;
-  const round = chosenRound ?? (Number(suggestedRound) || rounds[0] || "TODAS");
+  const round = chosenRound ?? (matches.some(m=>!isRegular(m)) ? "TODAS" : (Number(suggestedRound) || rounds[0] || "TODAS"));
   const filtered = useMemo(() => {
     const query = normalize(search.trim());
     return matches.filter((match) => {
-      if (round !== "TODAS" && Number(match.fechaNumero) !== Number(round)) return false;
+      if (round !== "TODAS" && (!isRegular(match) || Number(match.fechaNumero) !== Number(round))) return false;
       if (!query) return true;
       const home = teamsById.get(match.localId)?.name || match.localName || match.localId;
       const away = teamsById.get(match.visitanteId)?.name || match.visitanteName || match.visitanteId;
@@ -170,6 +168,8 @@ export default function ResultsEntryScreen() {
   const openEditor = (match) => {
     if (!match) return;
     setEditingMatch(match);
+    setExtraTime(!!match.extraTime);
+    setPenalties(match.penalties?.map(String) || ["",""]);
     setEnJuego(match.enJuego === true);
     setRound(round);
     setLatestMatch(null);
@@ -244,7 +244,7 @@ export default function ResultsEntryScreen() {
         visitanteId: editingMatch.visitanteId,
         jugadores: players,
         original: editingMatch,
-        enJuego,
+        enJuego, extraTime, penalties,
         eventos,
       }, { uid: auth.currentUser?.uid, displayName: profile?.displayName || auth.currentUser?.displayName });
       setEditingMatch(null);
@@ -317,7 +317,7 @@ export default function ResultsEntryScreen() {
     return (
       <View style={styles.matchCard}><Pressable onPress={() => openEditor(item)} accessibilityRole="button">
         <View style={styles.matchHeader}>
-          <Text style={styles.meta}>{item.fechaNumero ? `FECHA ${item.fechaNumero}` : "PARTIDO"}{item.dateIso && /^\d{4}-\d{2}-\d{2}/.test(String(item.dateIso)) ? ` · ${formatDate(item.dateIso, item.fechaNumero)}` : ""}</Text>
+          <Text style={[styles.meta,{flex:1}]}>{matchLabel(item)}{"\n"}{matchSchedule(item)}{resolution(item) ? " · "+resolution(item) : ""}</Text>
           <View style={[styles.status, complete ? styles.statusDone : styles.statusPending]}>
             <Text style={[styles.statusText, complete ? styles.statusTextDone : styles.statusTextPending]}>{item.enJuego ? "EN JUEGO" : !item.hasResult ? "PENDIENTE" : complete ? "FINALIZADO" : "FALTAN GOLEADORES"}</Text>
           </View>
@@ -336,7 +336,7 @@ export default function ResultsEntryScreen() {
         <View style={styles.editHint}><Ionicons name="create-outline" size={15} color={APP_COLORS.campo} /><Text style={styles.editHintText}>{!item.hasResult ? "Tocá para cargar marcador y goles" : complete ? "Tocá para corregir" : "Tocá para completar los goleadores"}</Text></View>
       </Pressable>
       {!item.hasResult ? <Pressable accessibilityRole="button" onPress={() => { setNotice(""); setSchedule({ round: item.fechaNumero, match: item }); }} style={styles.changeDay}>
-        <Ionicons name="calendar-outline" size={16} color={APP_COLORS.campo} /><Text style={styles.editHintText}>Cambiar día</Text>
+        <Ionicons name="calendar-outline" size={16} color={APP_COLORS.campo} /><Text style={styles.editHintText}>Cambiar programación</Text>
       </Pressable> : null}
       {profile?.role === "admin" ? <Pressable accessibilityRole="button" accessibilityLabel={`Eliminar partido ${home} contra ${away}`} onPress={() => { setRemoveError(""); setRemovingMatch(item); }} style={{ paddingVertical: 12 }}><Text style={{ color: "#a32f2f", fontWeight: "700" }}>Eliminar partido</Text></Pressable> : null}
       </View>
@@ -357,11 +357,11 @@ export default function ResultsEntryScreen() {
       <Modal visible={!!removingMatch} transparent animationType="fade" onRequestClose={() => { if (!removing) setRemovingMatch(null); }}>
         <View style={styles.modalOverlay}><View style={styles.modalCard}>
           <Text style={styles.modalTitle}>¿Eliminar este partido?</Text>
-          <Text style={{ color: "#38553e", marginTop: 12, lineHeight: 20 }}>{removingMatch ? `${teamsById.get(removingMatch.localId)?.name || removingMatch.localId} vs ${teamsById.get(removingMatch.visitanteId)?.name || removingMatch.visitanteId}` : ""}</Text>
-          <Text style={{ color: "#53685a", marginTop: 8, lineHeight: 20 }}>Se quitará de los resultados, la tabla y los goleadores. Se conservará un registro para el administrador.</Text>
+          <Text style={{ color: APP_COLORS.campo, marginTop: 12, lineHeight: 20 }}>{removingMatch ? `${teamsById.get(removingMatch.localId)?.name || removingMatch.localId} vs ${teamsById.get(removingMatch.visitanteId)?.name || removingMatch.visitanteId}` : ""}</Text>
+          <Text style={{ color: APP_COLORS.textoSecundario, marginTop: 8, lineHeight: 20 }}>Se quitará de los resultados, la tabla y los goleadores. Se conservará un registro para el administrador.</Text>
           {!!removeError && <Text accessibilityLiveRegion="polite" style={{ color: "#a32f2f", marginTop: 10 }}>{removeError}</Text>}
           <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 16, marginTop: 20 }}>
-            <Pressable accessibilityRole="button" disabled={removing} onPress={() => setRemovingMatch(null)} style={{ padding: 10 }}><Text style={{ color: "#24553b", fontWeight: "700" }}>Cancelar</Text></Pressable>
+            <Pressable accessibilityRole="button" disabled={removing} onPress={() => setRemovingMatch(null)} style={{ padding: 10 }}><Text style={{ color: APP_COLORS.texto, fontWeight: "700" }}>Cancelar</Text></Pressable>
             <Pressable accessibilityRole="button" disabled={removing} onPress={async () => {
               if (removing || !removingMatch) return;
               setRemoving(true); setRemoveError("");
@@ -374,23 +374,27 @@ export default function ResultsEntryScreen() {
       </Modal>
       <View style={styles.pageHeader}>
         <View style={{ flex: 1 }}><Text style={styles.title}>Partidos y goles</Text></View>
-        <Pressable accessibilityRole="button" disabled={loading || !!error} onPress={() => { setNotice(""); setSchedule({ round: (rounds[0] || 0) + 1 }); }} style={styles.programButton}>
+        {league ? <Pressable accessibilityRole="button" disabled={loading || !!error} onPress={() => { setNotice(""); setSchedule({ round: (rounds[0] || 0) + 1 }); }} style={styles.programButton}>
           <Ionicons name="add" size={19} color="#fff" /><Text style={styles.programText}>Nueva fecha</Text>
-        </Pressable>
+        </Pressable> : <Pressable style={styles.programButton} onPress={()=>navigation.navigate("Season",{competition})}><Text style={styles.programText}>Ver cruces</Text></Pressable>}
       </View>
-      <View style={styles.divisionRow}>
+      <CompetitionPicker items={ORDER} value={competition} onChange={next=>{
+        setCompetition(next); setRound(null); setNotice(""); setSearch("");
+        changeDivision(CUPS.includes(next)?"AB":division==="AB"?"A":division);
+      }}/>
+      {division!=="AB" && <View style={styles.divisionRow}>
         {["A", "B"].map((item) => <Pressable accessibilityRole="button" key={item} onPress={() => changeDivision(item)} style={[styles.divisionButton, division === item && styles.divisionActive]}><Text style={[styles.divisionText, division === item && styles.divisionTextActive]}>División {item}</Text></Pressable>)}
-      </View>
+      </View>}
       <View style={styles.filterRow}>
-        <Pressable accessibilityRole="button" onPress={() => setRoundPicker(true)} style={styles.roundSelect}>
+        {league && <Pressable accessibilityRole="button" onPress={() => setRoundPicker(true)} style={styles.roundSelect}>
           <Text style={styles.filterText}>{round === "TODAS" ? "Todas las fechas" : `Fecha ${round}`}</Text><Ionicons name="chevron-down" size={16} color={APP_COLORS.campo} />
-        </Pressable>
-        <TextInput accessibilityLabel="Buscar por equipo" value={search} onChangeText={setSearch} placeholder="Buscar equipo…" placeholderTextColor="#69786d" style={styles.searchInput} returnKeyType="search" />
+        </Pressable>}
+        <TextInput accessibilityLabel="Buscar por equipo" value={search} onChangeText={setSearch} placeholder="Buscar equipo…" placeholderTextColor={APP_COLORS.textoSecundario} style={styles.searchInput} returnKeyType="search" />
       </View>
       {notice ? <Text accessibilityLiveRegion="polite" style={styles.notice}>{notice}</Text> : null}
       {!loading && !error ? <View style={styles.toolsRow}>
         <Text style={styles.filterSummary}>{pendingCount === 1 ? "1 partido pendiente" : `${pendingCount} partidos pendientes`}</Text>
-        {round !== "TODAS" ? <Pressable accessibilityRole="button" onPress={() => { setNotice(""); setSchedule({ round }); }} style={styles.changeDay}>
+        {league && round !== "TODAS" ? <Pressable accessibilityRole="button" onPress={() => { setNotice(""); setSchedule({ round }); }} style={styles.changeDay}>
           <Ionicons name="add-circle-outline" size={16} color={APP_COLORS.campo} /><Text style={styles.filterText}>Agregar partido</Text></Pressable> : null}
       </View> : null}
 
@@ -406,8 +410,8 @@ export default function ResultsEntryScreen() {
         />
       )}
 
-      {schedule ? <ScheduleEditor division={division} initialRound={schedule.round} match={schedule.match} teams={teams} matches={matches} onClose={() => setSchedule(null)}
-        onSaved={(number, message) => { setSchedule(null); setRound(number > 0 ? number : "TODAS"); setSearch(""); setNotice(message); }} /> : null}
+      {schedule ? <ScheduleEditor division={division} competition={competition} initialRound={schedule.round} match={schedule.match} teams={teams} matches={regular} onClose={() => setSchedule(null)}
+        onSaved={(number, message) => { setSchedule(null); setRound(!schedule.match && league && number > 0 ? number : "TODAS"); setSearch(""); setNotice(message); }} /> : null}
       <Modal visible={roundPicker} transparent animationType="fade" onRequestClose={() => setRoundPicker(false)}>
         <View style={styles.modalOverlay}><View style={styles.modalCard}>
           <View style={styles.modalHeader}><Text style={styles.modalTitle}>Elegí la fecha</Text>
@@ -424,15 +428,15 @@ export default function ResultsEntryScreen() {
               <>
                 <View style={styles.modalHeader}>
                   <View style={{ flex: 1 }}><Text style={styles.modalEyebrow}>GOL {pickerTarget.index + 1} · A FAVOR DE {pickerTarget.creditedTeamName.toUpperCase()}</Text><Text style={styles.modalTitle}>{pickerTarget.isOwnGoal ? "¿Qué jugador rival lo hizo?" : "¿Quién hizo el gol?"}</Text></View>
-                  <Pressable onPress={() => setPickerTarget(null)} accessibilityLabel="Volver al marcador" style={styles.closeButton}><Ionicons name="arrow-back" size={20} color="#38553e" /></Pressable>
+                  <Pressable onPress={() => setPickerTarget(null)} accessibilityLabel="Volver al marcador" style={styles.closeButton}><Ionicons name="arrow-back" size={20} color={APP_COLORS.campo} /></Pressable>
                 </View>
-                <TextInput accessibilityLabel="Buscar jugador" placeholder="Buscar jugador…" placeholderTextColor="#68766c" style={styles.playerSearch} value={playerSearch} onChangeText={setPlayerSearch} />
+                <TextInput accessibilityLabel="Buscar jugador" placeholder="Buscar jugador…" placeholderTextColor={APP_COLORS.textoSecundario} style={styles.playerSearch} value={playerSearch} onChangeText={setPlayerSearch} />
                 <ScrollView style={styles.playerPickerList} keyboardShouldPersistTaps="handled">
                   {playersForTeam(pickerTarget.teamId).filter(player => normalize(player.name).includes(normalize(playerSearch))).map((player) => (
                     <Pressable key={player.id} style={styles.playerOption} onPress={() => selectScorer(player)}>
                       <View style={styles.playerOptionIcon}><Ionicons name="person-outline" size={17} color={APP_COLORS.campo} /></View>
                       <Text style={styles.playerOptionName}>{player.name || "Jugador"}</Text>
-                      <Ionicons name="chevron-forward" size={16} color="#91a096" />
+                      <Ionicons name="chevron-forward" size={16} color={APP_COLORS.textoSecundario} />
                     </Pressable>
                   ))}
                   {!playersForTeam(pickerTarget.teamId).length ? <Text style={styles.noPlayersHint}>Este equipo todavía no tiene jugadores registrados.</Text> : null}
@@ -443,18 +447,32 @@ export default function ResultsEntryScreen() {
               <>
                 <View style={styles.modalHeader}>
                   <View style={{ flex: 1 }}><Text style={styles.modalEyebrow}>RESULTADO + GOLEADORES</Text><Text style={styles.modalTitle}>Cargar partido</Text></View>
-                  <Pressable onPress={() => !saving && setEditingMatch(null)} accessibilityLabel="Cerrar" style={styles.closeButton}><Ionicons name="close" size={20} color="#38553e" /></Pressable>
+                  <Pressable onPress={() => !saving && setEditingMatch(null)} accessibilityLabel="Cerrar" style={styles.closeButton}><Ionicons name="close" size={20} color={APP_COLORS.campo} /></Pressable>
                 </View>
                 {editingMatch ? <Text style={styles.modalMatch}>{teamsById.get(editingMatch.localId)?.name || editingMatch.localName || editingMatch.localId} vs {teamsById.get(editingMatch.visitanteId)?.name || editingMatch.visitanteName || editingMatch.visitanteId}</Text> : null}
                 <ScrollView pointerEvents={saving ? "none" : "auto"} style={styles.editorScroll} keyboardShouldPersistTaps="handled">
                   <View style={{flexDirection:"row",justifyContent:"center",gap:12,marginTop:12}}>
-                    {[true,false].map(value=><Pressable accessibilityRole="button" key={String(value)} onPress={()=>setEnJuego(value)} style={{padding:10,borderRadius:10,backgroundColor:enJuego===value?"#d8eddc":"#f2f5f2"}}><Text style={{color:"#174329",fontWeight:"700"}}>{value?"En juego":"Finalizado"}</Text></Pressable>)}
+                    {[true,false].map(value=><Pressable accessibilityRole="button" key={String(value)} onPress={()=>setEnJuego(value)} style={{padding:10,borderRadius:10,backgroundColor:enJuego===value?APP_COLORS.suave:APP_COLORS.fondo}}><Text style={{color:APP_COLORS.texto,fontWeight:"700"}}>{value?"En juego":"Finalizado"}</Text></Pressable>)}
                   </View>
                   <View style={styles.scoreInputs}>
                     <View style={styles.scoreInputGroup}><Text style={styles.inputLabel}>LOCAL</Text><TextInput value={homeGoals} onChangeText={(value) => changeGoalCount("local", value)} keyboardType="number-pad" inputMode="numeric" maxLength={2} style={styles.scoreInput} accessibilityLabel="Goles del equipo local" /></View>
                     <Text style={styles.inputDash}>–</Text>
                     <View style={styles.scoreInputGroup}><Text style={styles.inputLabel}>VISITANTE</Text><TextInput value={awayGoals} onChangeText={(value) => changeGoalCount("visitante", value)} keyboardType="number-pad" inputMode="numeric" maxLength={2} style={styles.scoreInput} accessibilityLabel="Goles del equipo visitante" /></View>
                   </View>
+                  {editingMatch && !enJuego && !["regular","group"].includes(editingMatch.stage) && (editingMatch.advantage ?
+                    <Text style={styles.helper}>En caso de empate clasifica {teamsById.get(editingMatch.advantage)?.name}.</Text> :
+                    <View style={{gap:10}}>
+                      <Pressable accessibilityRole="checkbox" accessibilityState={{checked:extraTime}} onPress={()=>setExtraTime(!extraTime)} style={styles.ownGoalToggle}>
+                        <Ionicons name={extraTime?"checkbox":"square-outline"} size={20} color={APP_COLORS.campo}/><Text style={styles.ownGoalText}>Alargue · incluí sus goles en el marcador</Text>
+                      </Pressable>
+                      {homeGoals!=="" && awayGoals!=="" && Number(homeGoals)===Number(awayGoals) && <>
+                        <Text style={styles.helper}>Tanda de penales · no suma goles individuales</Text>
+                        <View style={{flexDirection:"row",gap:12,justifyContent:"center"}}>
+                        {penalties.map((v,i)=><TextInput key={i} accessibilityLabel={i?"Penales visitante":"Penales local"} style={styles.scoreInput} value={v} maxLength={2} keyboardType="number-pad" inputMode="numeric" placeholder={i?"Vis.":"Loc."}
+                          onChangeText={value=>setPenalties(p=>p.map((n,j)=>i===j?value.replace(/\D/g,""):n))}/>)}
+                        </View>
+                      </>}
+                    </View>)}
                   <Text style={styles.scorerInstruction}>Elegí quién hizo cada gol. Si fue un autogol, activá esa opción y seleccioná al jugador rival; ese gol no suma a su tabla personal.</Text>
                   {editingMatch ? renderScorerFields(
                     "local",
@@ -492,77 +510,77 @@ const styles = StyleSheet.create({
   programButton: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: 44, paddingHorizontal: 12, borderRadius: 13, backgroundColor: APP_COLORS.campo },
   programText: { color: "#fff", fontWeight: "800", fontSize: 13 },
   filterRow: { flexDirection: "row", gap: 8, marginHorizontal: 16 },
-  roundSelect: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6, borderWidth: 1, borderColor: "#b9cfbd", backgroundColor: "#fff", borderRadius: 12, paddingHorizontal: 12, minHeight: 44 },
+  roundSelect: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6, borderWidth: 1, borderColor: APP_COLORS.borde, backgroundColor: "#fff", borderRadius: 12, paddingHorizontal: 12, minHeight: 44 },
   filterText: { color: APP_COLORS.campo, fontSize: 13, fontWeight: "700" },
   toolsRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginHorizontal: 16, minHeight: 42 },
   changeDay: { alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 5, minHeight: 40 },
-  filterSummary: { color: "#516357", fontSize: 12 },
-  notice: { color: "#17542b", backgroundColor: "#e3f3e6", padding: 9, marginHorizontal: 16, borderRadius: 8, marginTop: 8, fontWeight: "700" },
-  playerSearch: { minHeight: 44, paddingHorizontal: 10, borderRadius: 10, borderWidth: 1, borderColor: "#bfd1c1", marginTop: 10, fontSize: 15, color: APP_COLORS.texto },
+  filterSummary: { color: APP_COLORS.textoSecundario, fontSize: 12 },
+  notice: { color: APP_COLORS.texto, backgroundColor: APP_COLORS.suave, padding: 9, marginHorizontal: 16, borderRadius: 8, marginTop: 8, fontWeight: "700" },
+  playerSearch: { minHeight: 44, paddingHorizontal: 10, borderRadius: 10, borderWidth: 1, borderColor: APP_COLORS.borde, marginTop: 10, fontSize: 15, color: APP_COLORS.texto },
   title: { color: APP_COLORS.texto, fontSize: 23, fontWeight: "900" },
   divisionRow: { flexDirection: "row", gap: 9, paddingHorizontal: 16, marginBottom: 11 },
-  divisionButton: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 16, borderWidth: 1, borderColor: "#cadbcb", backgroundColor: "#fff" },
+  divisionButton: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 16, borderWidth: 1, borderColor: APP_COLORS.borde, backgroundColor: "#fff" },
   divisionActive: { borderColor: APP_COLORS.campo, backgroundColor: APP_COLORS.campo },
   divisionText: { color: APP_COLORS.texto, fontSize: 11, fontWeight: "700" },
   divisionTextActive: { color: "#fff" },
-  searchInput: { flex: 1, minWidth: 0, backgroundColor: "#fff", borderWidth: 1, borderColor: "#dcecdf", borderRadius: 13, paddingHorizontal: 10, color: APP_COLORS.texto, fontSize: 14 },
+  searchInput: { flex: 1, minWidth: 0, backgroundColor: "#fff", borderWidth: 1, borderColor: APP_COLORS.suave, borderRadius: 13, paddingHorizontal: 10, color: APP_COLORS.texto, fontSize: 14 },
   listContent: { paddingHorizontal: 16, paddingBottom: 28, gap: 9 },
-  matchCard: { backgroundColor: "#fff", borderRadius: 16, padding: 13, borderWidth: 1, borderColor: "#dcecdf" },
+  matchCard: { backgroundColor: "#fff", borderRadius: 16, padding: 13, borderWidth: 1, borderColor: APP_COLORS.suave },
   matchHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  meta: { color: "#718076", fontSize: 9, fontWeight: "900", letterSpacing: 0.6 },
+  meta: { color: APP_COLORS.textoSecundario, fontSize: 9, fontWeight: "900", letterSpacing: 0.6 },
   status: { borderRadius: 10, paddingVertical: 4, paddingHorizontal: 7 },
   statusPending: { backgroundColor: "#fff3dd" },
-  statusDone: { backgroundColor: "#e4f3e6" },
+  statusDone: { backgroundColor: APP_COLORS.suave },
   statusText: { fontSize: 8, fontWeight: "900" },
   statusTextPending: { color: "#90641b" },
-  statusTextDone: { color: "#2e7d32" },
+  statusTextDone: { color: APP_COLORS.campo },
   scoreLine: { flexDirection: "row", alignItems: "center", marginTop: 11, gap: 6 },
   clubName: { flex: 1, color: APP_COLORS.texto, fontSize: 12, fontWeight: "700" },
   awayName: { textAlign: "right" },
-  result: { minWidth: 74, textAlign: "center", color: "#133f1d", fontWeight: "900", fontSize: 18 },
-  scorerSummary: { color: "#415d47", fontSize: 10, lineHeight: 15, marginTop: 9 },
-  editorName: { color: "#79867d", fontSize: 9, marginTop: 6 },
+  result: { minWidth: 74, textAlign: "center", color: APP_COLORS.texto, fontWeight: "900", fontSize: 18 },
+  scorerSummary: { color: APP_COLORS.campo, fontSize: 10, lineHeight: 15, marginTop: 9 },
+  editorName: { color: APP_COLORS.textoSecundario, fontSize: 9, marginTop: 6 },
   editHint: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 7 },
   editHintText: { color: APP_COLORS.campo, fontSize: 10, fontWeight: "700" },
   empty: { padding: 22, alignItems: "center" },
-  emptyText: { color: "#69776d", textAlign: "center", fontSize: 12, lineHeight: 18 },
+  emptyText: { color: APP_COLORS.textoSecundario, textAlign: "center", fontSize: 12, lineHeight: 18 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: APP_COLORS.fondo },
-  helper: { color: "#758078", fontSize: 10, lineHeight: 15, textAlign: "center", marginTop: 7 },
+  helper: { color: APP_COLORS.textoSecundario, fontSize: 10, lineHeight: 15, textAlign: "center", marginTop: 7 },
   noAccess: { flex: 1, alignItems: "center", justifyContent: "center", padding: 30, backgroundColor: APP_COLORS.fondo },
-  noAccessIcon: { width: 64, height: 64, borderRadius: 32, backgroundColor: "#e4f3e6", alignItems: "center", justifyContent: "center", marginBottom: 16 },
+  noAccessIcon: { width: 64, height: 64, borderRadius: 32, backgroundColor: APP_COLORS.suave, alignItems: "center", justifyContent: "center", marginBottom: 16 },
   noAccessTitle: { color: APP_COLORS.texto, fontSize: 19, fontWeight: "900", textAlign: "center" },
-  noAccessText: { color: "#65736a", fontSize: 13, textAlign: "center", lineHeight: 19, marginTop: 9, maxWidth: 360 },
-  modalOverlay: { flex: 1, backgroundColor: "rgba(8,24,12,0.52)", padding: 18, justifyContent: "center", alignItems: "center" },
+  noAccessText: { color: APP_COLORS.textoSecundario, fontSize: 13, textAlign: "center", lineHeight: 19, marginTop: 9, maxWidth: 360 },
+  modalOverlay: { flex: 1, backgroundColor: APP_COLORS.sombra, padding: 18, justifyContent: "center", alignItems: "center" },
   modalCard: { width: "100%", maxWidth: 430, maxHeight: "90%", backgroundColor: "#fff", borderRadius: 22, padding: 20 },
   modalHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   modalEyebrow: { color: APP_COLORS.campo, fontWeight: "900", fontSize: 9, letterSpacing: 1.1 },
   modalTitle: { color: APP_COLORS.texto, fontWeight: "900", fontSize: 20, marginTop: 3 },
-  closeButton: { width: 34, height: 34, borderRadius: 17, backgroundColor: "#eef5ef", alignItems: "center", justifyContent: "center" },
-  modalMatch: { color: "#65736a", fontSize: 12, fontWeight: "700", textAlign: "center", marginTop: 16 },
+  closeButton: { width: 34, height: 34, borderRadius: 17, backgroundColor: APP_COLORS.fondo, alignItems: "center", justifyContent: "center" },
+  modalMatch: { color: APP_COLORS.textoSecundario, fontSize: 12, fontWeight: "700", textAlign: "center", marginTop: 16 },
   editorScroll: { flexGrow: 0, marginTop: 3 },
   scoreInputs: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 14, marginTop: 18 },
   scoreInputGroup: { alignItems: "center", gap: 6 },
-  inputLabel: { color: "#728076", fontSize: 9, fontWeight: "900" },
-  scoreInput: { width: 76, height: 68, backgroundColor: "#f4f8f4", borderWidth: 1, borderColor: "#d4e4d5", borderRadius: 16, color: APP_COLORS.texto, textAlign: "center", fontSize: 29, fontWeight: "900" },
-  inputDash: { color: "#7e8a81", fontSize: 23, fontWeight: "800", marginTop: 15 },
-  scorerInstruction: { color: "#637268", fontSize: 10, lineHeight: 15, textAlign: "center", paddingHorizontal: 8, marginTop: 11, marginBottom: 3 },
-  scorerSection: { backgroundColor: "#f7faf7", borderWidth: 1, borderColor: "#e2ece3", borderRadius: 14, padding: 10, marginTop: 10 },
+  inputLabel: { color: APP_COLORS.textoSecundario, fontSize: 9, fontWeight: "900" },
+  scoreInput: { width: 76, height: 68, backgroundColor: APP_COLORS.fondo, borderWidth: 1, borderColor: APP_COLORS.borde, borderRadius: 16, color: APP_COLORS.texto, textAlign: "center", fontSize: 29, fontWeight: "900" },
+  inputDash: { color: APP_COLORS.textoSecundario, fontSize: 23, fontWeight: "800", marginTop: 15 },
+  scorerInstruction: { color: APP_COLORS.textoSecundario, fontSize: 10, lineHeight: 15, textAlign: "center", paddingHorizontal: 8, marginTop: 11, marginBottom: 3 },
+  scorerSection: { backgroundColor: APP_COLORS.fondo, borderWidth: 1, borderColor: APP_COLORS.suave, borderRadius: 14, padding: 10, marginTop: 10 },
   scorerSectionHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 6 },
   scorerSectionTitle: { color: APP_COLORS.texto, fontWeight: "800", fontSize: 11, flex: 1 },
   scorerCount: { color: APP_COLORS.campo, fontWeight: "900", fontSize: 10 },
   goalEntry: { marginTop: 6 },
-  scorerPickRow: { minHeight: 40, backgroundColor: "#fff", borderWidth: 1, borderColor: "#dcecdf", borderRadius: 11, flexDirection: "row", alignItems: "center", gap: 9, paddingHorizontal: 10, marginTop: 6 },
+  scorerPickRow: { minHeight: 40, backgroundColor: "#fff", borderWidth: 1, borderColor: APP_COLORS.suave, borderRadius: 11, flexDirection: "row", alignItems: "center", gap: 9, paddingHorizontal: 10, marginTop: 6 },
   ownGoalToggle: { minHeight: 32, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 4 },
-  ownGoalText: { color: "#617066", fontSize: 10, fontWeight: "700" },
-  goalNumber: { width: 23, height: 23, borderRadius: 12, backgroundColor: "#e8f3e9", alignItems: "center", justifyContent: "center" },
+  ownGoalText: { color: APP_COLORS.textoSecundario, fontSize: 10, fontWeight: "700" },
+  goalNumber: { width: 23, height: 23, borderRadius: 12, backgroundColor: APP_COLORS.suave, alignItems: "center", justifyContent: "center" },
   goalNumberText: { color: APP_COLORS.campo, fontSize: 10, fontWeight: "900" },
   scorerPickName: { flex: 1, color: APP_COLORS.texto, fontWeight: "700", fontSize: 11 },
-  scorerPlaceholder: { color: "#869289", fontWeight: "600" },
-  noGoalsHint: { color: "#77847a", fontSize: 10, paddingVertical: 3 },
+  scorerPlaceholder: { color: APP_COLORS.textoSecundario, fontWeight: "600" },
+  noGoalsHint: { color: APP_COLORS.textoSecundario, fontSize: 10, paddingVertical: 3 },
   noPlayersHint: { color: "#8a6021", backgroundColor: "#fff7e8", borderRadius: 10, padding: 10, fontSize: 10, lineHeight: 15, marginTop: 6 },
   playerPickerList: { maxHeight: 520, marginTop: 12 },
-  playerOption: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: 10, borderBottomWidth: 1, borderBottomColor: "#edf1ed", paddingHorizontal: 3 },
-  playerOptionIcon: { width: 31, height: 31, borderRadius: 11, backgroundColor: "#edf7ee", alignItems: "center", justifyContent: "center" },
+  playerOption: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: 10, borderBottomWidth: 1, borderBottomColor: APP_COLORS.suave, paddingHorizontal: 3 },
+  playerOptionIcon: { width: 31, height: 31, borderRadius: 11, backgroundColor: APP_COLORS.fondo, alignItems: "center", justifyContent: "center" },
   playerOptionName: { flex: 1, color: APP_COLORS.texto, fontSize: 12, fontWeight: "700" },
   saveError: { color: "#a63830", textAlign: "center", fontSize: 11, lineHeight: 16, marginTop: 14 },
   saveButton: { minHeight: 48, borderRadius: 14, backgroundColor: APP_COLORS.campo, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, marginTop: 16 },

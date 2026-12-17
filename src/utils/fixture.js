@@ -1,3 +1,5 @@
+import { LEAGUES, YEAR, isRegular } from "./season.js";
+
 export function parseFixtureDay(input) {
   const value = String(input || "").trim();
   if (!value) return "";
@@ -9,7 +11,7 @@ export function parseFixtureDay(input) {
       return `${year}-${month}-${day}`;
     }
   }
-  throw new Error("Ingresá un día válido con el formato DD/MM/AAAA o dejalo a confirmar.");
+  throw new Error("Ingresá un día válido con el formato DD/MM/AAAA.");
 }
 
 export function maskFixtureDay(value) {
@@ -17,18 +19,28 @@ export function maskFixtureDay(value) {
   return [digits.slice(0, 2), digits.slice(2, 4), digits.slice(4)].filter(Boolean).join("/");
 }
 
+export function scheduleFields(day, time, venue) {
+  const dateIso = parseFixtureDay(day);
+  if (!dateIso || !dateIso.startsWith(YEAR + "-")) throw new Error("Ingresá el día del partido de la temporada " + YEAR + ".");
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time || "")) throw new Error("Ingresá la hora de Uruguay en formato HH:MM.");
+  if (!venue?.trim() || venue.trim().length > 100) throw new Error("Ingresá la cancha (hasta 100 caracteres).");
+  return { dateIso, time, venue: venue.trim() };
+}
+
 // Ambos órdenes del mismo cruce comparten un documento, incluso desde dos celulares.
 export function fixtureId(division, round, home, away) {
   return [division, Number(round), ...[home, away].sort()].map(encodeURIComponent).join(":");
 }
 
-export function prepareFixtures({ division, round, day, games, teams, matches }) {
+export function prepareFixtures({ division, round, day, time, venue, games, teams, matches, competition }) {
+  if (!LEAGUES.includes(competition)) throw new Error("Elegí Apertura o Clausura.");
+  matches = matches.filter(m => m.season === YEAR && isRegular(m) && m.competition === competition);
   const roundNumber = Number(round);
   if (!["A", "B"].includes(division) || !Number.isSafeInteger(roundNumber) || roundNumber < 1) {
     throw new Error("Ingresá un número de fecha mayor a cero.");
   }
   if (!games.length) throw new Error("Agregá al menos un partido.");
-  const dateIso = parseFixtureDay(day);
+  const when = scheduleFields(day, time, venue);
   const teamIds = new Set(teams.map(team => team.id));
   const usedIds = new Set(matches.filter(match => Number(match.fechaNumero) === roundNumber)
     .map(match => fixtureId(division, roundNumber, match.localId, match.visitanteId)));
@@ -44,6 +56,6 @@ export function prepareFixtures({ division, round, day, games, teams, matches })
     usedIds.add(id);
     usedTeams.add(localId);
     usedTeams.add(visitanteId);
-    return { id, data: { divisionId: division, fechaNumero: roundNumber, dateIso, localId, visitanteId, eventos: [], resultadoCargado: false } };
+    return { id: [YEAR, competition, id].join(":"), data: { season: YEAR, competition, stage: "regular", divisionId: division, fechaNumero: roundNumber, ...when, localId, visitanteId, eventos: [], resultadoCargado: false } };
   });
 }

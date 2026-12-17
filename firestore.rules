@@ -28,6 +28,16 @@ service cloud.firestore {
         && request.resource.data.teamId is string;
     }
     match /teams/{id} { allow read: if true; }
+    match /seasons/{year} {
+      allow read: if signed();
+      allow update: if admin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['groups','crosses','seeds','revision','updatedAt','updatedBy'])
+        && request.resource.data.groups is map && request.resource.data.groups.size() <= 4
+        && request.resource.data.crosses is map && request.resource.data.crosses.size() <= 4
+        && request.resource.data.seeds is map && request.resource.data.seeds.size() <= 10
+        && request.resource.data.revision == resource.data.revision + 1
+        && request.resource.data.updatedBy == request.auth.uid && request.resource.data.updatedAt == request.time;
+    }
     match /fixtureCalendars/{id} {
       allow read: if signed();
       allow create, update: if editor()
@@ -37,30 +47,44 @@ service cloud.firestore {
     }
     match /matches/{id} {
       allow read: if true;
-      allow create: if editor()
-        && request.resource.data.keys().hasOnly(['divisionId','fechaNumero','dateIso','localId','visitanteId','eventos','resultadoCargado','scheduledBy','scheduledAt'])
-        && request.resource.data.divisionId in ['A','B']
-        && request.resource.data.fechaNumero is int && request.resource.data.fechaNumero > 0
-        && request.resource.data.localId is string && request.resource.data.visitanteId is string
-        && request.resource.data.localId != request.resource.data.visitanteId
-        && request.resource.data.resultadoCargado == false && request.resource.data.eventos == []
-        && request.resource.data.dateIso is string && request.resource.data.scheduledBy == request.auth.uid
-        && request.resource.data.scheduledAt == request.time;
-      allow update: if editor() && resource.data.get('deleted', false) == true
-        && request.resource.data.keys().hasOnly(['divisionId','fechaNumero','dateIso','localId','visitanteId','eventos','resultadoCargado','scheduledBy','scheduledAt'])
-        && request.resource.data.divisionId in ['A','B']
-        && request.resource.data.fechaNumero is int && request.resource.data.fechaNumero > 0
-        && request.resource.data.localId is string && request.resource.data.visitanteId is string
-        && request.resource.data.localId != request.resource.data.visitanteId
-        && request.resource.data.resultadoCargado == false && request.resource.data.eventos == []
-        && request.resource.data.dateIso is string && request.resource.data.scheduledBy == request.auth.uid
-        && request.resource.data.scheduledAt == request.time;
+      function validSchedule(m) {
+        return m.dateIso is string && m.dateIso.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+          && m.time is string && m.time.matches('([01][0-9]|2[0-3]):[0-5][0-9]')
+          && m.venue is string && m.venue.size() > 0 && m.venue.size() <= 100
+          && m.scheduledBy == request.auth.uid && m.scheduledAt == request.time;
+      }
+      function validMatch(m) {
+        return m.keys().hasOnly(['season','competition','stage','slot','label','group','neutral','advantage',
+          'divisionId','fechaNumero','dateIso','time','venue','localId','visitanteId','eventos','resultadoCargado','scheduledBy','scheduledAt'])
+          && m.season is int && m.season >= 2027
+          && m.fechaNumero is int && m.fechaNumero > 0
+          && m.localId is string && m.visitanteId is string && m.localId != m.visitanteId
+          && m.resultadoCargado == false && m.eventos == [] && validSchedule(m)
+          && ((m.stage == 'regular' && m.competition in ['apertura','clausura'] && m.divisionId in ['A','B']
+              && !m.keys().hasAny(['advantage','slot','label','group','neutral'])
+              && get(/databases/$(database)/documents/teams/$(m.localId)).data.divisionId == m.divisionId
+              && get(/databases/$(database)/documents/teams/$(m.visitanteId)).data.divisionId == m.divisionId)
+            || (admin() && m.slot == id && m.stage in ['group','quarter','semi','final','cruce','extra']
+              && ((m.divisionId == 'AB' && m.competition in ['supercopa','copa','recopa'])
+                || (m.divisionId in ['A','B'] && m.competition in ['apertura','clausura','finales']))));
+      }
+      function validDefinition(m) {
+        return m.extraTime is bool
+          && ((m.enJuego || m.stage in ['group','regular'] || m.keys().hasAny(['advantage']) || m.golesLocal != m.golesVisitante)
+            ? m.penalties == null
+            : (m.penalties is list && m.penalties.size() == 2
+              && m.penalties[0] is int && m.penalties[1] is int
+              && m.penalties[0] >= 0 && m.penalties[1] >= 0 && m.penalties[0] != m.penalties[1]
+              && (!(m.competition in ['apertura','clausura']) || m.extraTime)));
+      }
+      allow create: if editor() && validMatch(request.resource.data);
+      allow update: if editor() && resource.data.get('deleted', false) == true && validMatch(request.resource.data);
       allow update: if editor() && resource.data.get('deleted', false) == false && resource.data.get('resultadoCargado', false) == false
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['dateIso','scheduledAt','scheduledBy'])
-        && request.resource.data.dateIso is string && request.resource.data.scheduledBy == request.auth.uid
-        && request.resource.data.scheduledAt == request.time;
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['dateIso','time','venue','scheduledAt','scheduledBy'])
+        && validSchedule(request.resource.data);
       allow update: if editor() && resource.data.get('deleted', false) == false
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['golesLocal','golesVisitante','resultadoCargado','eventos','resultUpdatedAt','resultUpdatedBy','resultUpdatedByName','enJuego'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['golesLocal','golesVisitante','resultadoCargado','eventos','resultUpdatedAt','resultUpdatedBy','resultUpdatedByName','enJuego','extraTime','penalties'])
+        && validDefinition(request.resource.data)
         && request.resource.data.enJuego is bool
         && request.resource.data.golesLocal is int && request.resource.data.golesLocal >= 0 && request.resource.data.golesLocal <= 50
         && request.resource.data.golesVisitante is int && request.resource.data.golesVisitante >= 0 && request.resource.data.golesVisitante <= 50

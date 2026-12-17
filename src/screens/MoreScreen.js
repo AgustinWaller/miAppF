@@ -7,7 +7,9 @@ import { listenProfile } from "../services/profile";
 import { APP_COLORS } from "../theme/colors";
 import InstallAppButton from "../components/InstallAppButton";
 
+import {YEAR} from "../utils/season";
 const ITEMS = [
+  { title: "Temporada "+YEAR, subtitle: "Competencias, series y programación", route: "Season", icon: "trophy-outline" },
   { title: "Noticias", subtitle: "Comunicados y novedades", route: "News", icon: "newspaper-outline" },
   { title: "Resumen", subtitle: "Estadísticas del torneo", route: "Extras", icon: "stats-chart-outline" },
   { title: "Mi perfil", subtitle: "Tus datos y preferencias", route: "Profile", icon: "person-circle-outline" },
@@ -22,7 +24,7 @@ function MenuRow({ item, onPress }) {
         <Text style={styles.rowTitle}>{item.title}</Text>
         <Text style={styles.rowSubtitle}>{item.subtitle}</Text>
       </View>
-      <Ionicons name="chevron-forward" size={18} color="#829087" />
+      <Ionicons name="chevron-forward" size={18} color={APP_COLORS.textoSecundario} />
     </Pressable>
   );
 }
@@ -79,13 +81,13 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: APP_COLORS.fondo },
   content: { padding: 16, paddingBottom: 32, maxWidth: 780, width: "100%", alignSelf: "center" },
   title: { color: APP_COLORS.texto, fontWeight: "900", fontSize: 24 },
-  subtitle: { color: "#6c7c70", fontSize: 12, marginTop: 4, marginBottom: 18 },
-  adminSection: { backgroundColor: "#e8f3e9", borderRadius: 18, padding: 10, marginBottom: 14, borderWidth: 1, borderColor: "#cfe1d1" },
-  sectionLabel: { color: "#54705a", fontSize: 9, fontWeight: "900", letterSpacing: 1, paddingHorizontal: 8, paddingTop: 4, paddingBottom: 4 },
-  menuCard: { backgroundColor: "#fff", borderRadius: 18, borderWidth: 1, borderColor: "#dcecdf", paddingHorizontal: 12 },
-  row: { minHeight: 68, flexDirection: "row", alignItems: "center", gap: 12, borderBottomWidth: 1, borderBottomColor: "#edf1ed", paddingVertical: 9 },
-  iconWrap: { width: 38, height: 38, borderRadius: 12, backgroundColor: "#edf7ee", alignItems: "center", justifyContent: "center" },
+  subtitle: { color: APP_COLORS.textoSecundario, fontSize: 12, marginTop: 4, marginBottom: 18 },
+  adminSection: { backgroundColor: APP_COLORS.suave, borderRadius: 18, padding: 10, marginBottom: 14, borderWidth: 1, borderColor: APP_COLORS.borde },
+  sectionLabel: { color: APP_COLORS.textoSecundario, fontSize: 9, fontWeight: "900", letterSpacing: 1, paddingHorizontal: 8, paddingTop: 4, paddingBottom: 4 },
+  menuCard: { backgroundColor: "#fff", borderRadius: 18, borderWidth: 1, borderColor: APP_COLORS.suave, paddingHorizontal: 12 },
+  row: { minHeight: 68, flexDirection: "row", alignItems: "center", gap: 12, borderBottomWidth: 1, borderBottomColor: APP_COLORS.suave, paddingVertical: 9 },
+  iconWrap: { width: 38, height: 38, borderRadius: 12, backgroundColor: APP_COLORS.fondo, alignItems: "center", justifyContent: "center" },
   rowTitle: { color: APP_COLORS.texto, fontSize: 13, fontWeight: "800" },
-  rowSubtitle: { color: "#76827a", fontSize: 10, marginTop: 3 },
-  note: { marginTop: 14, color: "#728076", fontSize: 11, lineHeight: 16, textAlign: "center" },
+  rowSubtitle: { color: APP_COLORS.textoSecundario, fontSize: 10, marginTop: 3 },
+  note: { marginTop: 14, color: APP_COLORS.textoSecundario, fontSize: 11, lineHeight: 16, textAlign: "center" },
 });

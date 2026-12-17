@@ -18,7 +18,7 @@ function normalizePlayer(raw, id) {
 export async function getPlayersByDivision(divisionId = "A", { order = "asc" } = {}) {
   const snap = await getDocs(collection(db, "players"));
   const all = snap.docs.map(d => normalizePlayer(d.data(), d.id));
-  const filtered = all.filter(p => (p.divisionId || "A") === divisionId);
+  const filtered = all.filter(p => divisionId === "AB" || (p.divisionId || "A") === divisionId);
   return filtered.sort((a, b) => a.name.localeCompare(b.name) * (order === "desc" ? -1 : 1));
 }
 

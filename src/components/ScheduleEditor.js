@@ -1,3 +1,5 @@
+import { publishSlot } from "../services/season";
+import { matchLabel, NAMES } from "../utils/season";
 import React, { useRef, useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -19,9 +21,13 @@ function editableDay(value) {
   return local ? [local[1].padStart(2, "0"), local[2].padStart(2, "0"), local[3]].join("/") : "";
 }
 
-export default function ScheduleEditor({ division, initialRound, match, teams, matches, onClose, onSaved }) {
+export default function ScheduleEditor({ division, competition, initialRound, match, teams, matches, onClose, onSaved, proposed, season }) {
   const [round, setRound] = useState(String(initialRound));
   const [day, setDay] = useState(editableDay(match?.dateIso));
+  const [time, setTime] = useState(match?.time || "");
+  const [venue, setVenue] = useState(match?.venue || "");
+  const [reverse, setReverse] = useState(false);
+  const fixed = match || proposed;
   const [games, setGames] = useState(() => [newGame()]);
   const [picker, setPicker] = useState(null);
   const [error, setError] = useState("");
@@ -35,9 +41,10 @@ export default function ScheduleEditor({ division, initialRound, match, teams, m
     setSaving(true);
     setError("");
     try {
-      if (match) await changeMatchDay(match, day, auth.currentUser);
-      else await createRoundMatches({ division, round, day, games, teams, matches }, auth.currentUser);
-      onSaved(Number(round), match ? "Día del partido actualizado." : games.length === 1 ? "Partido publicado." : `${games.length} partidos publicados.`);
+      if (proposed) await publishSlot(season, proposed, day, time, venue, reverse);
+      else if (match) await changeMatchDay(match, day, time, venue, auth.currentUser);
+      else await createRoundMatches({ division, round, day, time, venue, games, teams, matches, competition }, auth.currentUser);
+      onSaved(Number(round), match ? "Programación actualizada." : games.length === 1 ? "Partido publicado." : `${games.length} partidos publicados.`);
     } catch (err) {
       setError(err.code === "permission-denied" ? "Tu cuenta necesita permiso de programación en Firebase." :
         err.code === "unavailable" ? "Revisá la conexión y volvé a guardar. Tu carga sigue acá." : err.message || "No pudimos guardar los partidos.");
@@ -63,8 +70,8 @@ export default function ScheduleEditor({ division, initialRound, match, teams, m
         <View style={s.card}>
           <View style={s.header}>
             <View style={s.grow}>
-              <Text style={s.kicker}>DIVISIÓN {division}</Text>
-              <Text style={s.title}>{picker ? picker.field === "localId" ? "Elegí el local" : "Elegí el visitante" : match ? "Cambiar día" : "Programar partidos"}</Text>
+              <Text style={s.kicker}>{NAMES[competition]}{division !== "AB" ? " · División " + division : ""}</Text>
+              <Text style={s.title}>{picker ? picker.field === "localId" ? "Elegí el local" : "Elegí el visitante" : match ? "Cambiar programación" : proposed ? "Programar cruce" : "Programar partidos"}</Text>
             </View>
             <Pressable accessibilityRole="button" accessibilityLabel={picker ? "Volver a los partidos" : "Cerrar programación"} disabled={saving} onPress={close} style={s.icon}>
               <Ionicons name={picker ? "arrow-back" : "close"} size={21} color={APP_COLORS.texto} />
@@ -76,20 +83,35 @@ export default function ScheduleEditor({ division, initialRound, match, teams, m
             </Pressable>)}
           </ScrollView> : <>
             <ScrollView keyboardShouldPersistTaps="handled" style={s.scroll} contentContainerStyle={s.body}>
-              {match ? <Text style={s.team}>Fecha {round} · {teamName(match.localId)} vs. {teamName(match.visitanteId)}</Text> : null}
+              {fixed && <><Text style={s.hint}>{matchLabel(fixed)}</Text>
+                <Text style={s.team}>{teamName(reverse ? fixed.visitanteId : fixed.localId)} vs. {teamName(reverse ? fixed.localId : fixed.visitanteId)}</Text>
+                {proposed && <Pressable accessibilityRole="button" onPress={()=>setReverse(!reverse)} style={s.add}><Text style={s.addText}>Invertir local y visitante</Text></Pressable>}
+                {fixed.advantage && <Text style={s.hint}>Ventaja en caso de empate para {teamName(fixed.advantage)}.</Text>}
+              </>}
               <View style={s.row}>
-                {!match ? <View style={s.grow}>
+                {!fixed ? <View style={s.grow}>
                   <Text style={s.label}>N.º de fecha</Text>
                   <TextInput accessibilityLabel="Número de fecha" style={s.input} keyboardType="number-pad" inputMode="numeric" maxLength={5} value={round} onChangeText={setRound} />
                 </View> : null}
                 <View style={s.dateField}>
                   <Text style={s.label}>Día del partido</Text>
-                  <TextInput accessibilityLabel="Día del partido" style={s.input} keyboardType="number-pad" inputMode="numeric" placeholder="DD/MM/AAAA" placeholderTextColor="#68766c" value={day} onChangeText={value => setDay(maskFixtureDay(value))} />
+                  <TextInput accessibilityLabel="Día del partido" style={s.input} keyboardType="number-pad" inputMode="numeric" placeholder="DD/MM/AAAA" placeholderTextColor={APP_COLORS.textoSecundario} value={day} onChangeText={value => setDay(maskFixtureDay(value))} />
                 </View>
               </View>
-              <Text style={s.hint}>{match ? "Dejá el día vacío si está a confirmar." : "Podés dejar el día a confirmar o cambiarlo después por partido."}</Text>
-              {!match && teams.length < 2 ? <Text style={s.error}>Esta división necesita al menos dos cuadros registrados para programar un partido.</Text> : null}
-              {!match && teams.length >= 2 && games.map((game, index) => <View key={index} style={s.game}>
+              <View style={s.row}>
+                <View style={s.grow}>
+                  <Text style={s.label}>Hora (Uruguay)</Text>
+                  <TextInput style={s.input} accessibilityLabel="Hora del partido" inputMode="numeric" keyboardType="number-pad" placeholder="HH:MM" value={time}
+                    onChangeText={v=>setTime(v.replace(/\D/g,"").slice(0,4).replace(/^(\d\d)(\d)/,"$1:$2"))} />
+                </View>
+                <View style={s.dateField}>
+                  <Text style={s.label}>{fixed?.neutral ? "Cancha neutral" : "Cancha"}</Text>
+                  <TextInput style={s.input} accessibilityLabel="Cancha" placeholder="Nombre de la cancha" maxLength={100} value={venue} onChangeText={setVenue}/>
+                </View>
+              </View>
+              <Text style={s.hint}>{games.length > 1 ? "El día, la hora y la cancha se aplican a todos estos partidos. Para diferentes sedes, agregá los partidos por separado." : "Confirmá el día, la hora y la cancha. Podés cambiarlos mientras esté pendiente."}</Text>
+              {!fixed && teams.length < 2 ? <Text style={s.error}>Esta división necesita al menos dos cuadros registrados para programar un partido.</Text> : null}
+              {!fixed && teams.length >= 2 && games.map((game, index) => <View key={index} style={s.game}>
                 <View style={s.row}>
                   <Text style={[s.team, s.grow]}>Partido {index + 1}</Text>
                   {games.length > 1 ? <Pressable accessibilityRole="button" accessibilityLabel={`Quitar partido ${index + 1}`} onPress={() => setGames(current => current.filter((_, i) => i !== index))} style={s.icon}>
@@ -104,13 +126,13 @@ export default function ScheduleEditor({ division, initialRound, match, teams, m
                   </Pressable>;
                 })}
               </View>)}
-              {!match && teams.length >= 2 ? <Pressable accessibilityRole="button" style={s.add} onPress={() => setGames(current => [...current, newGame()])}>
+              {!fixed && teams.length >= 2 ? <Pressable accessibilityRole="button" style={s.add} onPress={() => setGames(current => [...current, newGame()])}>
                 <Ionicons name="add-circle-outline" size={19} color={APP_COLORS.campo} /><Text style={s.addText}>Agregar otro partido</Text>
               </Pressable> : null}
             </ScrollView>
             {error ? <Text accessibilityLiveRegion="polite" style={s.error}>{error}</Text> : null}
-            <Pressable accessibilityRole="button" disabled={saving || (!match && teams.length < 2)} style={[s.save, !match && teams.length < 2 && { opacity: 0.5 }]} onPress={save}>
-              {saving ? <ActivityIndicator color="#fff" /> : <Text style={s.saveText}>{match ? "Guardar día" : games.length === 1 ? "Publicar partido" : `Publicar ${games.length} partidos`}</Text>}
+            <Pressable accessibilityRole="button" disabled={saving || (!fixed && teams.length < 2)} style={[s.save, !fixed && teams.length < 2 && { opacity: 0.5 }]} onPress={save}>
+              {saving ? <ActivityIndicator color="#fff" /> : <Text style={s.saveText}>{match ? "Guardar cambios" : games.length === 1 ? "Publicar partido" : `Publicar ${games.length} partidos`}</Text>}
             </Pressable>
           </>}
         </View>
@@ -120,7 +142,7 @@ export default function ScheduleEditor({ division, initialRound, match, teams, m
 }
 
 const s = StyleSheet.create({
-  overlay: { flex: 1, justifyContent: "center", alignItems: "center", padding: 12, backgroundColor: "rgba(8,24,12,0.55)" },
+  overlay: { flex: 1, justifyContent: "center", alignItems: "center", padding: 12, backgroundColor: APP_COLORS.sombra },
   card: { width: "100%", maxWidth: 480, maxHeight: "94%", backgroundColor: "#fff", borderRadius: 20, padding: 16 },
   header: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 12 },
   grow: { flex: 1 }, dateField: { flex: 1.6 }, scroll: { flexGrow: 0, flexShrink: 1 }, body: { gap: 10, paddingBottom: 5 },
@@ -128,12 +150,12 @@ const s = StyleSheet.create({
   icon: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   row: { flexDirection: "row", alignItems: "center", gap: 10 },
   label: { fontWeight: "700", fontSize: 13, color: APP_COLORS.texto, marginBottom: 5 },
-  input: { minHeight: 46, borderWidth: 1, borderColor: "#b6cbb9", borderRadius: 10, paddingHorizontal: 10, fontSize: 16, color: APP_COLORS.texto },
-  hint: { color: "#526658", fontSize: 12, lineHeight: 17 },
-  game: { gap: 4, padding: 10, backgroundColor: "#f3f8f3", borderRadius: 12 },
+  input: { minHeight: 46, borderWidth: 1, borderColor: APP_COLORS.borde, borderRadius: 10, paddingHorizontal: 10, fontSize: 16, color: APP_COLORS.texto },
+  hint: { color: APP_COLORS.textoSecundario, fontSize: 12, lineHeight: 17 },
+  game: { gap: 4, padding: 10, backgroundColor: APP_COLORS.fondo, borderRadius: 12 },
   team: { color: APP_COLORS.texto, fontWeight: "700", fontSize: 14 },
-  side: { color: "#516257", width: 62, fontSize: 13 },
-  option: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, minHeight: 46, borderBottomWidth: 1, borderBottomColor: "#d7e5d9" },
+  side: { color: APP_COLORS.textoSecundario, width: 62, fontSize: 13 },
+  option: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, minHeight: 46, borderBottomWidth: 1, borderBottomColor: APP_COLORS.suave },
   add: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44 }, addText: { color: APP_COLORS.campo, fontWeight: "800", fontSize: 14 },
   save: { backgroundColor: APP_COLORS.campo, borderRadius: 12, minHeight: 46, marginTop: 12, alignItems: "center", justifyContent: "center" },
   saveText: { fontSize: 15, fontWeight: "800", color: "#fff" }, error: { color: "#99362c", fontSize: 13, marginTop: 8 },

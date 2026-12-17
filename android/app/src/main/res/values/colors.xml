@@ -1,5 +1,5 @@
 <resources>
   <color name="splashscreen_background">#FFFFFF</color>
-  <color name="iconBackground">#031f4a</color>
-  <color name="colorPrimary">#023c69</color>
+  <color name="iconBackground">#0D2373</color>
+  <color name="colorPrimary">#193A96</color>
 </resources>

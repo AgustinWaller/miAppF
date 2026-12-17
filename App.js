@@ -30,6 +30,7 @@ import ScoreScreen from "./src/screens/ScoreScreen";
 import LoginScreen from "./src/screens/LoginScreen";
 import LogoutScreen from "./src/screens/LogoutScreen";
 import NewsDetailScreen from "./src/screens/NewsDetailScreen";
+import SeasonScreen from "./src/screens/SeasonScreen";
 import MatchesHubScreen from "./src/screens/MatchesHubScreen";
 import RankingsScreen from "./src/screens/RankingsScreen";
 import FansRankingScreen from "./src/screens/FansRankingScreen";
@@ -65,7 +66,7 @@ const navTheme = {
     ...DefaultTheme.colors,
     background: APP_COLORS.fondo,
     primary: APP_COLORS.campo,
-    card: "#E8F5E9",
+    card: APP_COLORS.suave,
     text: APP_COLORS.texto,
     border: APP_COLORS.campo,
   },
@@ -80,8 +81,8 @@ function MainTabs() {
         headerTintColor: APP_COLORS.blanco,
         headerTitleAlign: "center",
         tabBarActiveTintColor: APP_COLORS.campo,
-        tabBarInactiveTintColor: "#78847b",
-        tabBarStyle: { height: 64, paddingTop: 6, paddingBottom: 7, backgroundColor: "#fff", borderTopColor: "#dcecdf" },
+        tabBarInactiveTintColor: APP_COLORS.textoSecundario,
+        tabBarStyle: { height: 64, paddingTop: 6, paddingBottom: 7, backgroundColor: "#fff", borderTopColor: APP_COLORS.suave },
         tabBarLabelStyle: { fontSize: 10, fontWeight: "700" },
         tabBarHideOnKeyboard: true,
         sceneStyle: { backgroundColor: APP_COLORS.fondo },
@@ -251,6 +252,7 @@ export default function App() {
               ) : user ? (
                 <>
                   <Stack.Screen name="Main" component={MainTabs} options={{ headerShown: false }} />
+                  <Stack.Screen name="Season" component={SeasonScreen} options={{ title: "Competencias" }} />
                   <Stack.Screen name="TeamDetail" component={TeamDetailScreen} options={{ title: "Equipo" }} />
                   <Stack.Screen name="PlayerDetail" component={PlayerDetailScreen} options={{ title: "Jugador" }} />
                   <Stack.Screen name="PlayerEntry" component={PlayerEntryScreen} options={{ title: "Plantel" }} />

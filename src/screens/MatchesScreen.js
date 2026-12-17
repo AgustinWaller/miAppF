@@ -1,4 +1,6 @@
-﻿import React, { useEffect, useState, useMemo, useCallback } from "react";
+import CompetitionPicker from "../components/CompetitionPicker";
+import {ORDER, CUPS, matchLabel, matchSchedule, resolution} from "../utils/season";
+import React, { useEffect, useState, useMemo, useCallback } from "react";
 import {
   View,
   Text,
@@ -19,32 +21,14 @@ import { getPlayersByDivision } from "../services/players";
 import { getTeamsByDivision } from "../services/teams";
 import { safeImage, FALLBACK_TEAM } from "../utils/images";
 
-/** Convierte Timestamp/string a DD/MM/YYYY */
-function fmtDate(x) {
-  try {
-    if (!x) return "";
-    if (typeof x === "string") {
-      const match = x.match(/^(\d{4})-(\d{2})-(\d{2})/);
-      if (match) return `${match[3]}/${match[2]}/${match[1]}`;
-      const alternate = x.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
-      return alternate ? `${alternate[1].padStart(2, "0")}/${alternate[2].padStart(2, "0")}/${alternate[3]}` : "";
-    }
-    if (x?.toDate) {
-      const d = x.toDate();
-      const y = d.getFullYear();
-      const m = String(d.getMonth() + 1).padStart(2, "0");
-      const dd = String(d.getDate()).padStart(2, "0");
-      return `${dd}/${m}/${y}`;
-    }
-    return String(x);
-  } catch {
-    return "";
-  }
-}
-
 export default function MatchesScreen({ route, navigation }) {
   const routeDivision = route?.params?.division ?? "A";
   const [division, setDivision] = useState(routeDivision);
+  const [competition,setCompetition] = useState(route?.params?.competition || "all");
+  const select = c=>{
+    setCompetition(c); setSelectedFecha("ALL");
+    setDivision(d=>CUPS.includes(c)?"AB":d==="AB"?"A":d);
+  };
   const [rows, setRows] = useState([]);
   const [players, setPlayers] = useState([]);
   const [teams, setTeams] = useState([]);
@@ -84,32 +68,17 @@ export default function MatchesScreen({ route, navigation }) {
   }), [division]));
   useEffect(() => { setSelectedFecha("ALL"); }, [division]);
 
-  useEffect(() => { setDivision(routeDivision); }, [routeDivision]);
+  useEffect(() => { setDivision(routeDivision); setCompetition(route?.params?.competition || "all"); }, [routeDivision,route?.params?.competition]);
 
   const teamsMap = useMemo(() => new Map(teams.map((team) => [team.id, team])), [teams]);
   const playersById = useMemo(() => new Map(players.map((player) => [String(player.id), player])), [players]);
 
   const orderedRows = useMemo(() => {
-    const toRoundValue = (match) => {
-      const raw = match.fechaNumero ?? match.round ?? match.fecha_numero ?? null;
-      if (raw === null || raw === undefined || raw === "") return null;
-      const num = Number(raw);
-      return Number.isNaN(num) ? null : num;
-    };
-    const toDateValue = (match) => {
-      const raw = match.dateIso || "";
-      const parsed = Date.parse(raw);
-      return Number.isNaN(parsed) ? -Infinity : parsed;
-    };
-    return [...rows].sort((a, b) => {
-      const rb = toRoundValue(b);
-      const ra = toRoundValue(a);
-      if (rb !== null && ra !== null && rb !== ra) return rb - ra;
-      const db = toDateValue(b);
-      const da = toDateValue(a);
-      return db - da;
+    return rows.filter(m=>competition==="all" || m.competition===competition).sort((a, b) => {
+      if (a.competition!==b.competition) return ORDER.indexOf(b.competition)-ORDER.indexOf(a.competition);
+      return (b.dateIso+" "+b.time).localeCompare(a.dateIso+" "+a.time);
     });
-  }, [rows]);
+  }, [rows,competition]);
 
   const items = useMemo(
     () =>
@@ -122,9 +91,9 @@ export default function MatchesScreen({ route, navigation }) {
         const parsedFechaNumero = Number(rawFechaNumero);
         return {
           id: m.id,
-          fecha: fmtDate(m.dateIso),
+          fecha: [matchLabel(m),matchSchedule(m),resolution(m)].filter(Boolean).join(" · "),
           fechaNumero:
-            rawFechaNumero === null || rawFechaNumero === "" || !Number.isFinite(parsedFechaNumero)
+            !["regular","group"].includes(m.stage) || rawFechaNumero === null || rawFechaNumero === "" || !Number.isFinite(parsedFechaNumero)
               ? null
               : parsedFechaNumero,
           local: localTeam?.name || localTeam?.nombre || localId || "Equipo local",
@@ -194,8 +163,9 @@ export default function MatchesScreen({ route, navigation }) {
 
   return (
     <View style={styles.container}>
+      <CompetitionPicker items={["all",...ORDER]} value={competition} onChange={select}/>
       <View style={styles.switchRow}>
-        {["A", "B"].map((d) => (
+        {division!=="AB" && ["A", "B"].map((d) => (
           <TouchableOpacity
             key={d}
             accessibilityRole="button"
@@ -218,7 +188,7 @@ export default function MatchesScreen({ route, navigation }) {
         </TouchableOpacity>
       </View>
 
-      <View style={styles.filtersCard}>
+      {fechas.length>0 && <View style={styles.filtersCard}>
         <TouchableOpacity
           accessibilityRole="button"
           accessibilityLabel={`Seleccionar jornada, ${
@@ -228,11 +198,11 @@ export default function MatchesScreen({ route, navigation }) {
           style={styles.dropdownButton}
           onPress={() => setFechaPickerVisible(true)}
         >
-          <Ionicons name="calendar-outline" size={19} color="#24553b" />
+          <Ionicons name="calendar-outline" size={19} color={APP_COLORS.texto} />
           <Text style={styles.dropdownValue}>{selectedFecha === "ALL" ? "Todas las fechas" : `Fecha ${selectedFecha}`}</Text>
-          <Ionicons name="chevron-down" size={18} color="#24553b" />
+          <Ionicons name="chevron-down" size={18} color={APP_COLORS.texto} />
         </TouchableOpacity>
-      </View>
+      </View>}
 
       {!loading && !error && <Text style={styles.summary}>
         {stats.matches} {stats.matches === 1 ? "partido" : "partidos"} · {stats.goles} {stats.goles === 1 ? "gol" : "goles"}
@@ -249,7 +219,7 @@ export default function MatchesScreen({ route, navigation }) {
           contentContainerStyle={styles.listContent}
           renderItem={({ item }) => (
             <MatchCard played={item.hasResult} live={item.enJuego}
-              date={[item.fechaNumero !== null && `Fecha ${item.fechaNumero}`, item.fecha].filter(Boolean).join(" · ")}
+              date={item.fecha}
               home={{ name: item.local, logo: item.localLogo, goals: item.gl, scorers: item.localScorers }}
               away={{ name: item.visitante, logo: item.visitanteLogo, goals: item.gv, scorers: item.awayScorers }}
               onPress={() => navigation.navigate("ScoreDetail", {
@@ -330,7 +300,7 @@ export default function MatchesScreen({ route, navigation }) {
 const styles = StyleSheet.create({
   container: { flex: 1, width: "100%", maxWidth: 820, alignSelf: "center", backgroundColor: APP_COLORS.fondo },
   switchRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 10 },
-  divBtn: { minHeight: 44, justifyContent: "center", paddingHorizontal: 13, paddingVertical: 9, borderRadius: 18, borderWidth: 1, borderColor: "#b7d9bb", backgroundColor: APP_COLORS.blanco },
+  divBtn: { minHeight: 44, justifyContent: "center", paddingHorizontal: 13, paddingVertical: 9, borderRadius: 18, borderWidth: 1, borderColor: APP_COLORS.borde, backgroundColor: APP_COLORS.blanco },
   activeBtn: { backgroundColor: APP_COLORS.campo, borderColor: APP_COLORS.campo },
   divTxt: { fontSize: 12, fontWeight: "700", color: APP_COLORS.texto },
   activeTxt: { color: "#fff" },
@@ -338,23 +308,23 @@ const styles = StyleSheet.create({
   reloadTxt: { color: APP_COLORS.campo, fontWeight: "700", padding: 8 },
   empty: { textAlign: "center", marginTop: 32, color: "#333" },
   filtersCard: { marginHorizontal: 16 },
-  dropdownButton: { minHeight: 48, borderRadius: 12, borderWidth: 1, borderColor: "#c5d7ca", backgroundColor: "#fff", flexDirection: "row", alignItems: "center", paddingHorizontal: 13, gap: 10 },
-  dropdownValue: { flex: 1, fontSize: 15, fontWeight: "700", color: "#173b28" },
-  summary: { marginHorizontal: 18, marginTop: 12, fontSize: 13, color: "#4f6557" },
+  dropdownButton: { minHeight: 48, borderRadius: 12, borderWidth: 1, borderColor: APP_COLORS.borde, backgroundColor: "#fff", flexDirection: "row", alignItems: "center", paddingHorizontal: 13, gap: 10 },
+  dropdownValue: { flex: 1, fontSize: 15, fontWeight: "700", color: APP_COLORS.texto },
+  summary: { marginHorizontal: 18, marginTop: 12, fontSize: 13, color: APP_COLORS.textoSecundario },
   listContent: { padding: 16, paddingTop: 12, paddingBottom: 24, flexGrow: 1 },
-  modalOverlay: { flex: 1, padding: 20, backgroundColor: "rgba(8, 22, 13, 0.48)", justifyContent: "center", alignItems: "center" },
+  modalOverlay: { flex: 1, padding: 20, backgroundColor: APP_COLORS.sombra, justifyContent: "center", alignItems: "center" },
   modalCard: { width: "100%", maxWidth: 420, maxHeight: "78%", padding: 18, borderRadius: 24, backgroundColor: APP_COLORS.blanco, elevation: 12, shadowColor: "#000", shadowOpacity: 0.2, shadowRadius: 18 },
   modalHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 },
   modalTitle: { color: APP_COLORS.texto, fontSize: 18, fontWeight: "800" },
-  modalSubtitle: { color: "#718173", fontSize: 12, marginTop: 3 },
-  closeButton: { width: 34, height: 34, borderRadius: 17, backgroundColor: "#edf4ee", alignItems: "center", justifyContent: "center" },
+  modalSubtitle: { color: APP_COLORS.textoSecundario, fontSize: 12, marginTop: 3 },
+  closeButton: { width: 34, height: 34, borderRadius: 17, backgroundColor: APP_COLORS.suave, alignItems: "center", justifyContent: "center" },
   closeButtonText: { color: APP_COLORS.texto, fontSize: 23, lineHeight: 26 },
   optionList: { flexGrow: 0 },
-  dateOption: { minHeight: 58, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 14, flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 6, backgroundColor: "#f6f9f6", borderWidth: 1, borderColor: "transparent" },
-  dateOptionActive: { backgroundColor: "#eaf5eb", borderColor: "#a9d2af" },
-  optionLabel: { color: "#334a36", fontSize: 14, fontWeight: "700" },
+  dateOption: { minHeight: 58, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 14, flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 6, backgroundColor: APP_COLORS.fondo, borderWidth: 1, borderColor: "transparent" },
+  dateOptionActive: { backgroundColor: APP_COLORS.suave, borderColor: APP_COLORS.bordeOscuro },
+  optionLabel: { color: APP_COLORS.texto, fontSize: 14, fontWeight: "700" },
   optionLabelActive: { color: APP_COLORS.campo },
-  optionCount: { color: "#78887a", fontSize: 11, marginTop: 2 },
+  optionCount: { color: APP_COLORS.textoSecundario, fontSize: 11, marginTop: 2 },
   optionCheck: { color: APP_COLORS.campo, fontSize: 18, fontWeight: "800", marginHorizontal: 6 },
 });
 

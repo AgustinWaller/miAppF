@@ -24,7 +24,7 @@ export default function TeamsScreen({ navigation }) {
 }
 const s = StyleSheet.create({
   container: { flex: 1, width: "100%", maxWidth: 820, alignSelf: "center", backgroundColor: APP_COLORS.fondo, padding: 16 },
-  title: { color: "#173b28", fontSize: 24, fontWeight: "900" }, hint: { color: "#536b5b", fontSize: 13, marginTop: 5 },
-  divisions: { flexDirection: "row", gap: 8, marginVertical: 14 }, div: { padding: 11, borderRadius: 16, borderWidth: 1, borderColor: "#c8dccc", backgroundColor: "#fff" }, active: { backgroundColor: APP_COLORS.campo, borderColor: APP_COLORS.campo }, divText: { color: "#244b30", fontWeight: "700" }, activeText: { color: "#fff" },
-  row: { flexDirection: "row", alignItems: "center", gap: 12, padding: 13, borderRadius: 16, marginBottom: 9, backgroundColor: "#0b4b98" }, crestWrap: { width: 48, height: 48, borderRadius: 24, backgroundColor: "#fff", alignItems: "center", justifyContent: "center" }, crest: { width: 40, height: 40 }, name: { color: "#fff", fontSize: 16, fontWeight: "800" }, sub: { color: "#d5eaff", fontSize: 12, marginTop: 3 },
+  title: { color: APP_COLORS.texto, fontSize: 24, fontWeight: "900" }, hint: { color: APP_COLORS.textoSecundario, fontSize: 13, marginTop: 5 },
+  divisions: { flexDirection: "row", gap: 8, marginVertical: 14 }, div: { padding: 11, borderRadius: 16, borderWidth: 1, borderColor: APP_COLORS.borde, backgroundColor: "#fff" }, active: { backgroundColor: APP_COLORS.campo, borderColor: APP_COLORS.campo }, divText: { color: APP_COLORS.texto, fontWeight: "700" }, activeText: { color: "#fff" },
+  row: { flexDirection: "row", alignItems: "center", gap: 12, padding: 13, borderRadius: 16, marginBottom: 9, backgroundColor: APP_COLORS.azulOscuro }, crestWrap: { width: 48, height: 48, borderRadius: 24, backgroundColor: "#fff", alignItems: "center", justifyContent: "center" }, crest: { width: 40, height: 40 }, name: { color: "#fff", fontSize: 16, fontWeight: "800" }, sub: { color: APP_COLORS.textoClaro, fontSize: 12, marginTop: 3 },
 });

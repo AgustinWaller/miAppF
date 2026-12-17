@@ -1,3 +1,5 @@
+import { YEAR, LEAGUES, isRegular, finished } from "../utils/season";
+import { getMatchesByDivision } from "./matches";
 import { collection, doc, query, where, getDocs, onSnapshot, runTransaction, serverTimestamp, Timestamp } from "firebase/firestore";
 import { featuredPoll, instant, phase } from "../utils/pollWindow";
 import { auth, db } from "./firebase";
@@ -9,7 +11,7 @@ export async function getOpenVotacionesByDivision(divisionId = "A") {
     const base = query(collection(db, "votacion"), where("divisionId", "==", divisionId));
     const snap = await getDocs(base);
     const docs = snap.docs.map(d => ({ ...d.data(), id: d.id }));
-    return docs.filter(v => phase(v) === "abierta");
+    return docs.filter(v => v.season===YEAR && phase(v) === "abierta");
   } catch (e) {
     console.error("getOpenVotacionesByDivision error:", e);
     return [];
@@ -28,7 +30,7 @@ export function listenPolls(division, cb, onError) {
     if (boundaries.length) timer = setTimeout(emit, Math.min(2147483647, Math.min(...boundaries) - now + 1));
   };
   const unsubscribe = onSnapshot(query(collection(db, "votacion"), where("divisionId", "==", division)), snap => {
-    rows = snap.docs.map(d => ({ ...d.data(), id: d.id }));
+    rows = snap.docs.map(d => ({ ...d.data(), id: d.id })).filter(p=>p.season===YEAR);
     emit();
   }, onError);
   return () => { stopped = true; clearTimeout(timer); unsubscribe(); };
@@ -45,16 +47,21 @@ export function listenOpenVotacionByDivision(division, cb, onError) {
   return listenFeaturedPoll(division, poll => cb(poll?.phase === "abierta" ? poll : null), onError);
 }
 
-export async function savePollWindow({ division, round, existing, start, end, close = false }) {
+export async function savePollWindow({ division, competition, round, existing, start, end, close = false }) {
   if (!["A","B"].includes(division) || !Number.isSafeInteger(round) || round < 1) throw new Error("Elegí una fecha de la división.");
   if (!close && (!start || !end || end <= start || end <= new Date())) throw new Error("El cierre debe ser posterior a la apertura y estar en el futuro.");
-  const id = existing?.id || division + "-fecha-" + round;
+  if (!LEAGUES.includes(competition)) throw new Error("Elegí Apertura o Clausura.");
+  const id = [YEAR,competition,division,"fecha",round].join("-");
+  if (existing && existing.id !== id) throw new Error("Revisá la fecha de la votación.");
+  const matches = close ? [] : (await getMatchesByDivision(division)).filter(m=>isRegular(m) && m.competition===competition && m.fechaNumero===round);
+  if (!close && (!matches.length || !matches.every(finished))) throw new Error("Primero finalizá todos los partidos de la fecha.");
   const ref = doc(db, "votacion", id);
   const calendar = doc(db, "pollCalendars", division);
   const uid = auth.currentUser?.uid;
   if (!uid) throw new Error("Iniciá sesión para gestionar la votación.");
   return runTransaction(db, async tx => {
-    const [snap, book] = await Promise.all([tx.get(ref), tx.get(calendar)]);
+    const [snap, book, ...checked] = await Promise.all([tx.get(ref), tx.get(calendar),...matches.map(m=>tx.get(doc(db,"matches",m.id)))]);
+    if (!checked.every(m=>m.exists() && finished(m.data()))) throw new Error("La fecha cambió. Revisá los resultados.");
     const current = snap.data();
     if (snap.exists() !== Boolean(existing) || (current?.revision || 0) !== (existing?.revision || 0)) throw new Error("Otra persona cambió esta votación. Volvé a seleccionarla.");
     if (current?.cerradoEn || (current?.revision && phase(current) === "cerrada")) throw new Error("La votación ya terminó.");
@@ -67,7 +74,7 @@ export async function savePollWindow({ division, round, existing, start, end, cl
       if (slots.some(s => instant(s.start) < end.getTime() && instant(s.end) > start.getTime())) throw new Error("El horario se superpone con otra fecha de esta división.");
       const abre = Timestamp.fromDate(start), cierra = Timestamp.fromDate(end);
       slots.push({ id, start: abre, end: cierra });
-      tx.set(ref, { divisionId: division, fechaNumero: round, abre, cierra, abierto: true, notificarEn: cierra, avisoPendiente: true, revision, updatedBy: uid }, { merge: true });
+      tx.set(ref, { season:YEAR, competition, matchIds:matches.map(m=>m.id), divisionId: division, fechaNumero: round, abre, cierra, abierto: true, notificarEn: cierra, avisoPendiente: true, revision, updatedBy: uid }, { merge: true });
     }
     tx.set(calendar, { slots });
   });

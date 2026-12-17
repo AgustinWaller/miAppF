@@ -117,7 +117,7 @@ function normalizeTeam(raw, id) {
 
 
 export async function getTeamsByDivision(divisionId = "A") {
-  const q = query(
+  const q = divisionId === "AB" ? collection(db, "teams") : query(
     collection(db, "teams"),
     where("divisionId", "==", divisionId)
   );

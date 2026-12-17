@@ -124,12 +124,12 @@ export default function PlayerEntryScreen({navigation, route}) {
 const s=StyleSheet.create({
   page:{flex:1,backgroundColor:APP_COLORS.fondo}, content:{padding:16,paddingBottom:32,width:"100%",maxWidth:680,alignSelf:"center"},
   center:{flex:1,alignItems:"center",justifyContent:"center",backgroundColor:APP_COLORS.fondo},
-  title:{fontSize:24,fontWeight:"900",color:APP_COLORS.texto}, hint:{color:"#53665a",fontSize:13,lineHeight:19,marginTop:5},
-  card:{backgroundColor:"#fff",borderRadius:16,borderWidth:1,borderColor:"#d8e7da",padding:14,marginTop:14},
-  label:{color:APP_COLORS.texto,fontSize:16,fontWeight:"800"}, input:{minHeight:46,borderWidth:1,borderColor:"#bfd2c2",borderRadius:10,paddingHorizontal:12,marginTop:10,color:APP_COLORS.texto,fontSize:15},
+  title:{fontSize:24,fontWeight:"900",color:APP_COLORS.texto}, hint:{color:APP_COLORS.textoSecundario,fontSize:13,lineHeight:19,marginTop:5},
+  card:{backgroundColor:"#fff",borderRadius:16,borderWidth:1,borderColor:APP_COLORS.suave,padding:14,marginTop:14},
+  label:{color:APP_COLORS.texto,fontSize:16,fontWeight:"800"}, input:{minHeight:46,borderWidth:1,borderColor:APP_COLORS.borde,borderRadius:10,paddingHorizontal:12,marginTop:10,color:APP_COLORS.texto,fontSize:15},
   outline:{minHeight:44,borderRadius:10,borderWidth:1,borderColor:APP_COLORS.campo,alignItems:"center",justifyContent:"center",marginTop:12},
   action:{color:APP_COLORS.campo,fontWeight:"800",fontSize:14}, link:{minHeight:44,justifyContent:"center",alignItems:"center"},
-  row:{minHeight:50,flexDirection:"row",alignItems:"center",gap:12,borderTopWidth:1,borderColor:"#e6eee8",paddingVertical:9,marginTop:5},
+  row:{minHeight:50,flexDirection:"row",alignItems:"center",gap:12,borderTopWidth:1,borderColor:APP_COLORS.suave,paddingVertical:9,marginTop:5},
   player:{color:APP_COLORS.texto,fontSize:14,fontWeight:"700"}, duplicate:{color:"#8e5a1f",fontSize:12,marginTop:3}, remove:{color:"#985249",fontWeight:"700",padding:8},
   error:{color:"#a13027",fontSize:13,marginTop:12}, save:{backgroundColor:APP_COLORS.campo,borderRadius:12,minHeight:48,alignItems:"center",justifyContent:"center",marginTop:14}, saveText:{color:"#fff",fontWeight:"900",fontSize:15},
 });

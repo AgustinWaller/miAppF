@@ -1,3 +1,5 @@
+import { pollRoundLabel } from "../utils/voteRanking";
+import { APP_COLORS } from "../theme/colors";
 import React, { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { onAuthStateChanged } from "firebase/auth";
@@ -45,7 +47,7 @@ export default function VoteDivisionChoices({ onSelect }) {
       return <Pressable key={division} accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled}
         onPress={() => onSelect(division, poll.phase === "abierta" ? "vote" : "round")}
         style={[s.choice, disabled && s.disabled]}>
-        <View style={s.division}><Text style={s.divisionText}>División {division}</Text>{poll?.fechaNumero ? <Text style={s.round}>Fecha {poll.fechaNumero}</Text> : null}</View>
+        <View style={s.division}><Text style={s.divisionText}>División {division}</Text>{poll?.fechaNumero ? <Text style={s.round}>{pollRoundLabel(poll)}</Text> : null}</View>
         <Text style={s.status}>{status}</Text>
       </Pressable>;
     })}
@@ -53,12 +55,12 @@ export default function VoteDivisionChoices({ onSelect }) {
 }
 
 const s = StyleSheet.create({
-  card: { backgroundColor: "#0b4b31", borderRadius: 17, padding: 16, marginTop: 16 },
+  card: { backgroundColor: APP_COLORS.azulOscuro, borderRadius: 17, padding: 16, marginTop: 16 },
   title: { color: "#fff", fontWeight: "900", fontSize: 18 },
-  subtitle: { color: "#d3ecd9", marginTop: 5, marginBottom: 10, fontSize: 14 },
-  choice: { minHeight: 55, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 10, backgroundColor: "#e3f4c3", marginTop: 8, flexDirection: "row", alignItems: "center", gap: 8 },
+  subtitle: { color: APP_COLORS.textoClaro, marginTop: 5, marginBottom: 10, fontSize: 14 },
+  choice: { minHeight: 55, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 10, backgroundColor: APP_COLORS.suave, marginTop: 8, flexDirection: "row", alignItems: "center", gap: 8 },
   disabled: { opacity: 0.65 },
-  division: { flex: 1 }, divisionText: { color: "#173b28", fontWeight: "800", fontSize: 15 },
-  round: { color: "#456047", fontSize: 12, marginTop: 2 },
-  status: { color: "#174b2d", fontWeight: "800", fontSize: 13, textAlign: "right", flexShrink: 1 },
+  division: { flex: 1 }, divisionText: { color: APP_COLORS.texto, fontWeight: "800", fontSize: 15 },
+  round: { color: APP_COLORS.campo, fontSize: 12, marginTop: 2 },
+  status: { color: APP_COLORS.texto, fontWeight: "800", fontSize: 13, textAlign: "right", flexShrink: 1 },
 });

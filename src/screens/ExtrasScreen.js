@@ -1,3 +1,4 @@
+import { YEAR } from "../utils/season";
 // src/screens/ExtrasScreen.js
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -10,7 +11,6 @@ import {
   Image,
 } from "react-native";
 import { shareContent } from "../utils/share";
-import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import {
   collection,
@@ -18,8 +18,6 @@ import {
   getDocs,
   query,
   where,
-  orderBy,
-  limit,
 } from "firebase/firestore";
 
 import { APP_COLORS } from "../theme/colors";
@@ -104,13 +102,8 @@ async function shareRanking(title, items) {
   }
 }
 
-const BlueSection = ({ title, onShare, children }) => (
-  <LinearGradient
-    colors={["#042C63", "#0B4FA7"]}
-    start={{ x: 0, y: 0 }}
-    end={{ x: 1, y: 1 }}
-    style={styles.sectionCard}
-  >
+const SummarySection = ({ title, onShare, children }) => (
+  <View style={styles.sectionCard}>
     <View style={styles.sectionCardHeader}>
       <Text style={styles.sectionCardTitle}>{title}</Text>
       {onShare ? (
@@ -119,12 +112,12 @@ const BlueSection = ({ title, onShare, children }) => (
           onPress={onShare}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
         >
-          <Ionicons name="share-social-outline" size={18} color="#fff" />
+          <Ionicons name="share-social-outline" size={18} color={APP_COLORS.campo} />
         </TouchableOpacity>
       ) : null}
     </View>
     <View style={styles.sectionCardBody}>{children}</View>
-  </LinearGradient>
+  </View>
 );
 
 /**
@@ -206,13 +199,11 @@ export default function ExtrasScreen() {
         getMatchesByDivision(division),
         getPlayersByDivision(division),
         getTeamsByDivision(division),
-        // votaciones (limit 20 ordenadas por cierra desc)
+        // Todas las fechas de la división.
         getDocs(
           query(
             collection(db, "votacion"),
-            where("divisionId", "==", division),
-            orderBy("cierra", "desc"),
-            limit(20)
+            where("divisionId", "==", division)
           )
         ),
         getOpenVotacionesByDivision(division),
@@ -355,8 +346,8 @@ export default function ExtrasScreen() {
       // 3) VOTACIONES: abierta (top actual), acumulado (total por jugador), jugador del año (VP)
       //
       const voteDocsMap = new Map();
-      // voteDocsSnap es QuerySnapshot de las ultimas 20 por cierra desc (solo de esa division)
-      voteDocsSnap?.docs?.forEach((snap) => {
+      // El historial del año no mezcla temporadas.
+      voteDocsSnap?.docs?.filter(snap => snap.data().season === YEAR).forEach((snap) => {
         voteDocsMap.set(snap.id, { id: snap.id, ...snap.data() });
       });
       // openVoteDocs viene del helper getOpenVotacionesByDivision (si existe en tu proyecto)
@@ -598,16 +589,16 @@ export default function ExtrasScreen() {
         <Text style={styles.error} onPress={load}>{error}. Toca para reintentar.</Text>
       ) : (
         <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
-          <BlueSection title="Resumen de tabla">
+          <SummarySection title="Resumen de tabla">
             {summaryItems.map((item) => (
               <View key={item.label} style={styles.summaryRow}>
                 <Text style={styles.summaryLabel}>{item.label}</Text>
                 <Text style={styles.summaryValue}>{item.value}</Text>
               </View>
             ))}
-          </BlueSection>
+          </SummarySection>
 
-          <BlueSection
+          <SummarySection
             title="Top 5 Jugador de la fecha (votacion actual)"
             onShare={getShareHandler(
               "Top 5 Jugador de la fecha (votacion actual)",
@@ -635,9 +626,9 @@ export default function ExtrasScreen() {
             ) : (
               <Text style={styles.empty}>No hay votacion abierta.</Text>
             )}
-          </BlueSection>
+          </SummarySection>
 
-          <BlueSection
+          <SummarySection
             title="Top 5 Jugador mas votado (acumulado)"
             onShare={getShareHandler(
               "Top 5 Jugador mas votado (acumulado)",
@@ -665,9 +656,9 @@ export default function ExtrasScreen() {
             ) : (
               <Text style={styles.empty}>Sin votos registrados.</Text>
             )}
-          </BlueSection>
+          </SummarySection>
 
-          <BlueSection
+          <SummarySection
             title="Top 5 Jugador del año (VP)"
             onShare={getShareHandler(
               "Top 5 Jugador del año (VP)",
@@ -695,9 +686,9 @@ export default function ExtrasScreen() {
             ) : (
               <Text style={styles.empty}>Sin ganadores todavia.</Text>
             )}
-          </BlueSection>
+          </SummarySection>
 
-          <BlueSection
+          <SummarySection
             title="Top 5 Goleadores"
             onShare={getShareHandler(
               "Top 5 Goleadores",
@@ -730,9 +721,9 @@ export default function ExtrasScreen() {
             ) : (
               <Text style={styles.empty}>Sin goles registrados.</Text>
             )}
-          </BlueSection>
+          </SummarySection>
 
-          <BlueSection
+          <SummarySection
             title="Top 5 equipos favoritos"
             onShare={getShareHandler(
               "Top 5 equipos favoritos",
@@ -757,9 +748,9 @@ export default function ExtrasScreen() {
             ) : (
               <Text style={styles.empty}>Aun no hay votos registrados.</Text>
             )}
-          </BlueSection>
+          </SummarySection>
 
-          <BlueSection title="Ultimos ganadores (Jugador de la fecha)">
+          <SummarySection title="Ultimos ganadores (Jugador de la fecha)">
             {recentVotes.length ? (
               recentVotes.map((vote) => (
                 <View key={`vote-${vote.id}`} style={styles.voteCard}>
@@ -781,7 +772,7 @@ export default function ExtrasScreen() {
             ) : (
               <Text style={styles.empty}>Aun no hay votaciones cerradas.</Text>
             )}
-          </BlueSection>
+          </SummarySection>
         </ScrollView>
       )}
     </View>
@@ -796,7 +787,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: APP_COLORS.campo || "#2f7d32",
+    borderColor: APP_COLORS.campo || APP_COLORS.campo,
     backgroundColor: APP_COLORS.blanco || "#fff",
     marginRight: 8,
   },
@@ -804,7 +795,7 @@ const styles = StyleSheet.create({
   divText: { color: APP_COLORS.texto || "#333", fontWeight: "700" },
   divTextActive: { color: APP_COLORS.blanco || "#fff" },
   reload: { marginLeft: "auto" },
-  reloadTxt: { color: APP_COLORS.campo || "#2f7d32", fontWeight: "700" },
+  reloadTxt: { color: APP_COLORS.campo || APP_COLORS.campo, fontWeight: "700" },
   error: { textAlign: "center", color: APP_COLORS.texto || "#333" },
 
   sectionCard: {
@@ -813,11 +804,8 @@ const styles = StyleSheet.create({
     marginTop: 16,
     marginBottom: 8,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.25)",
-    shadowColor: "#03193d",
-    shadowOpacity: 0.2,
-    shadowRadius: 10,
-    elevation: 4,
+    borderColor: APP_COLORS.borde,
+    backgroundColor: APP_COLORS.blanco,
   },
   sectionCardHeader: {
     flexDirection: "row",
@@ -825,64 +813,64 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     marginBottom: 12,
   },
-  sectionCardTitle: { color: "#E3F2FD", fontSize: 17, fontWeight: "800", flex: 1 },
+  sectionCardTitle: { color: APP_COLORS.azulOscuro, fontSize: 17, fontWeight: "800", flex: 1 },
   sectionCardShare: {
     width: 38,
     height: 38,
     borderRadius: 19,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.4)",
+    borderColor: APP_COLORS.borde,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(255,255,255,0.08)",
+    backgroundColor: APP_COLORS.suave,
   },
   sectionCardBody: { gap: 10 },
   summaryRow: {
-    backgroundColor: "rgba(255,255,255,0.08)",
+    backgroundColor: APP_COLORS.fondo,
     borderRadius: 14,
     padding: 12,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.12)",
+    borderColor: APP_COLORS.borde,
   },
-  summaryLabel: { fontWeight: "700", color: "#CFE7FF", fontSize: 13 },
-  summaryValue: { color: "#fff", marginTop: 4, fontWeight: "600", fontSize: 15 },
+  summaryLabel: { fontWeight: "700", color: APP_COLORS.textoSecundario, fontSize: 13 },
+  summaryValue: { color: APP_COLORS.texto, marginTop: 4, fontWeight: "600", fontSize: 15 },
 
   listRow: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "rgba(255,255,255,0.08)",
+    backgroundColor: APP_COLORS.fondo,
     borderRadius: 12,
     padding: 10,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.12)",
+    borderColor: APP_COLORS.borde,
     gap: 10,
   },
   listPlayerInfo: { flexDirection: "row", alignItems: "center", flex: 1, gap: 10 },
-  listLogo: { width: 40, height: 40, borderRadius: 20, backgroundColor: "rgba(255,255,255,0.12)" },
-  rank: { width: 28, textAlign: "center", fontWeight: "800", color: "#CFE7FF" },
-  rowName: { fontWeight: "700", color: "#fff" },
-  rowSub: { color: "rgba(255,255,255,0.8)" },
-  rowValue: { fontWeight: "700", color: "#CDE9FF" },
+  listLogo: { width: 40, height: 40, borderRadius: 20, backgroundColor: APP_COLORS.blanco },
+  rank: { width: 28, textAlign: "center", fontWeight: "800", color: APP_COLORS.campo },
+  rowName: { fontWeight: "700", color: APP_COLORS.texto },
+  rowSub: { color: APP_COLORS.textoSecundario },
+  rowValue: { fontWeight: "700", color: APP_COLORS.azulOscuro },
 
-  teamLogo: { width: 32, height: 32, marginRight: 8, borderRadius: 16, backgroundColor: "rgba(3,31,74,0.4)" },
-  playerAvatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: "rgba(255,255,255,0.15)" },
-  miniLogo: { width: 26, height: 26, marginTop: 6, borderRadius: 13, backgroundColor: "rgba(255,255,255,0.1)" },
+  teamLogo: { width: 32, height: 32, marginRight: 8, borderRadius: 16, backgroundColor: APP_COLORS.blanco },
+  playerAvatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: APP_COLORS.suave },
+  miniLogo: { width: 26, height: 26, marginTop: 6, borderRadius: 13, backgroundColor: APP_COLORS.suave },
 
-  empty: { color: "#E0ECFF", textAlign: "center", marginVertical: 12 },
+  empty: { color: APP_COLORS.textoSecundario, textAlign: "center", marginVertical: 12 },
 
   voteCard: {
-    backgroundColor: "rgba(255,255,255,0.08)",
+    backgroundColor: APP_COLORS.fondo,
     borderRadius: 12,
     padding: 12,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.12)",
+    borderColor: APP_COLORS.borde,
     marginBottom: 8,
     gap: 8,
   },
-  voteDate: { fontWeight: "700", color: "#CFE7FF", marginBottom: 4 },
+  voteDate: { fontWeight: "700", color: APP_COLORS.campo, marginBottom: 4 },
   recentWinnerRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-  voteWinner: { color: "#fff", fontWeight: "700" },
-  voteWinnerTeam: { color: "rgba(255,255,255,0.8)", fontSize: 12 },
+  voteWinner: { color: APP_COLORS.texto, fontWeight: "700" },
+  voteWinnerTeam: { color: APP_COLORS.textoSecundario, fontSize: 12 },
 });
 
 

@@ -1,3 +1,4 @@
+import { APP_COLORS } from "../theme/colors";
 import React, { useMemo, useState } from "react";
 import { ScrollView, View, Text, Pressable, StyleSheet } from "react-native";
 import { createDemoLeague } from "../data/demoLeague";
@@ -53,8 +54,8 @@ export default function DemoLeagueScreen() {
       {league.teams.filter(team => !league.matches.some(m => m.fechaNumero === round && (m.localId === team.id || m.visitanteId === team.id))).map(team => <Text key={team.id} style={styles.note}>Fecha libre: {team.name}</Text>)}
     </View>}
     {tab === "Tabla" && <View style={styles.card}><Text style={styles.title}>Posiciones · División {division}</Text><Text style={styles.note}>Resultados ficticios hasta la fecha 8</Text>
-      <View style={[styles.line, { flexDirection: "row" }]}><Text style={{ flex: 3, fontWeight: "800", color: "#60766a" }}>Equipo</Text><Text style={{ flex: 1, textAlign: "center", fontWeight: "800", color: "#60766a" }}>PJ</Text><Text style={{ flex: 1, textAlign: "center", fontWeight: "800", color: "#60766a" }}>DG</Text><Text style={{ flex: 1, textAlign: "right", fontWeight: "800", color: "#60766a" }}>Pts</Text></View>
-      {standings.map((team, i) => <View key={team.id} style={[styles.line, { flexDirection: "row" }]}><Text style={[styles.strong, { flex: 3 }]}>{i + 1}. {team.name}</Text><Text style={{ flex: 1, textAlign: "center", color: "#173b28" }}>{team.played}</Text><Text style={{ flex: 1, textAlign: "center", color: "#173b28" }}>{team.gf - team.ga}</Text><Text style={[styles.strong, { flex: 1, textAlign: "right" }]}>{team.points}</Text></View>)}
+      <View style={[styles.line, { flexDirection: "row" }]}><Text style={{ flex: 3, fontWeight: "800", color: APP_COLORS.textoSecundario }}>Equipo</Text><Text style={{ flex: 1, textAlign: "center", fontWeight: "800", color: APP_COLORS.textoSecundario }}>PJ</Text><Text style={{ flex: 1, textAlign: "center", fontWeight: "800", color: APP_COLORS.textoSecundario }}>DG</Text><Text style={{ flex: 1, textAlign: "right", fontWeight: "800", color: APP_COLORS.textoSecundario }}>Pts</Text></View>
+      {standings.map((team, i) => <View key={team.id} style={[styles.line, { flexDirection: "row" }]}><Text style={[styles.strong, { flex: 3 }]}>{i + 1}. {team.name}</Text><Text style={{ flex: 1, textAlign: "center", color: APP_COLORS.texto }}>{team.played}</Text><Text style={{ flex: 1, textAlign: "center", color: APP_COLORS.texto }}>{team.gf - team.ga}</Text><Text style={[styles.strong, { flex: 1, textAlign: "right" }]}>{team.points}</Text></View>)}
     </View>}
     {tab === "Equipos" && <View style={styles.card}><Text style={styles.title}>Equipos y planteles</Text>
       <View style={styles.buttons}>{league.teams.map(t => <Pressable key={t.id} style={[styles.button, team.id === t.id && styles.selected]} onPress={() => setTeamId(t.id)}><Text style={[styles.buttonText, team.id === t.id && styles.selectedText]}>{t.name}</Text></Pressable>)}</View>
@@ -64,22 +65,22 @@ export default function DemoLeagueScreen() {
     {tab === "Votaciones" && <><View style={styles.card}><Text style={styles.title}>Fecha 8 · Votación abierta simulada</Text><Text style={styles.note}>Vista de prueba: no se pueden enviar votos desde aquí.</Text><VoteRankingTable rows={currentRanking} /></View><View style={styles.card}><Text style={styles.title}>Ranking acumulado</Text>
       <Text style={styles.heading}>Más veces jugador de la fecha</Text><VoteRankingTable rows={rankings.awards} showAwards />
       <Text style={styles.heading}>Más votos acumulados</Text><VoteRankingTable rows={rankings.votes} />
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: showAllVotes }} onPress={() => setShowAllVotes(value => !value)} style={{ paddingVertical: 14 }}><Text style={{ color: "#236d37", fontWeight: "800" }}>{showAllVotes ? "Mostrar top 5" : "Ver todos los jugadores votados"}</Text></Pressable>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: showAllVotes }} onPress={() => setShowAllVotes(value => !value)} style={{ paddingVertical: 14 }}><Text style={{ color: APP_COLORS.campo, fontWeight: "800" }}>{showAllVotes ? "Mostrar top 5" : "Ver todos los jugadores votados"}</Text></Pressable>
     </View><PollWinners history={history} players={league.players} teams={league.teams} /></>}
     {tab === "Favoritos" && <View style={styles.card}><Text style={styles.title}>Ranking de hinchas ★</Text>
       <Text style={styles.note}>100 estrellas ficticias · Divisiones A y B</Text>
-      <View style={[styles.line, { flexDirection: "row" }]}><Text style={{ flex: 3, fontWeight: "800", color: "#60766a" }}>Equipo</Text><Text style={{ flex: 1, textAlign: "center", fontWeight: "800", color: "#60766a" }}>División</Text><Text style={{ flex: 1, textAlign: "right", fontWeight: "800", color: "#60766a" }}>Estrellas</Text></View>
-      {favoriteRanking.map((team, index) => <View key={team.id} style={[styles.line, { flexDirection: "row" }]}><Text style={[styles.strong, { flex: 3 }]}>{index + 1}. {team.name}</Text><Text style={{ flex: 1, textAlign: "center", color: "#173b28" }}>{team.divisionId}</Text><Text style={[styles.strong, { flex: 1, textAlign: "right" }]}>{team.count}</Text></View>)}
+      <View style={[styles.line, { flexDirection: "row" }]}><Text style={{ flex: 3, fontWeight: "800", color: APP_COLORS.textoSecundario }}>Equipo</Text><Text style={{ flex: 1, textAlign: "center", fontWeight: "800", color: APP_COLORS.textoSecundario }}>División</Text><Text style={{ flex: 1, textAlign: "right", fontWeight: "800", color: APP_COLORS.textoSecundario }}>Estrellas</Text></View>
+      {favoriteRanking.map((team, index) => <View key={team.id} style={[styles.line, { flexDirection: "row" }]}><Text style={[styles.strong, { flex: 3 }]}>{index + 1}. {team.name}</Text><Text style={{ flex: 1, textAlign: "center", color: APP_COLORS.texto }}>{team.divisionId}</Text><Text style={[styles.strong, { flex: 1, textAlign: "right" }]}>{team.count}</Text></View>)}
     </View>}
     {tab === "Goleadores" && <View style={styles.card}><Text style={styles.title}>Tabla de goleadores</Text>{goals.slice(0, 20).map((p, i) => <View key={p.id} style={styles.line}><Text style={styles.strong}>{i + 1}. {p.name} · {names.get(p.teamId)}</Text><Text style={styles.note}>{p.goles} goles</Text></View>)}</View>}
     {tab === "Noticias" && <View style={styles.card}><Text style={styles.title}>Noticias de los equipos</Text>{league.news.map(n => <View key={n.id} style={styles.line}><Text style={styles.strong}>{n.title}</Text><Text style={styles.note}>{n.body}</Text></View>)}</View>}
   </ScrollView>;
 }
 const styles = StyleSheet.create({
-  background: { flex: 1, backgroundColor: "#f0f7e9" }, content: { width: "100%", maxWidth: 820, alignSelf: "center", padding: 16, paddingBottom: 36 },
+  background: { flex: 1, backgroundColor: APP_COLORS.suave }, content: { width: "100%", maxWidth: 820, alignSelf: "center", padding: 16, paddingBottom: 36 },
   notice: { backgroundColor: "#fff2c9", borderRadius: 14, padding: 14 }, noticeTitle: { color: "#654500", fontWeight: "900" }, noticeText: { color: "#654500", marginTop: 4, fontSize: 13 },
-  buttons: { flexDirection: "row", flexWrap: "wrap", gap: 7, marginTop: 12 }, button: { paddingVertical: 9, paddingHorizontal: 12, borderRadius: 12, backgroundColor: "#fff", borderWidth: 1, borderColor: "#cfe1d1" }, smallButton: { width: 37, alignItems: "center", paddingVertical: 8, borderRadius: 9, borderWidth: 1, borderColor: "#cfe1d1" },
-  selected: { backgroundColor: "#236d37", borderColor: "#236d37" }, buttonText: { color: "#205033", fontWeight: "700", fontSize: 13 }, selectedText: { color: "#fff" },
-  card: { backgroundColor: "#fff", borderWidth: 1, borderColor: "#dcecdf", borderRadius: 16, padding: 15, marginTop: 14 }, title: { color: "#173b28", fontSize: 19, fontWeight: "800" }, heading: { color: "#245d36", fontSize: 15, fontWeight: "800", marginTop: 20 },
-  line: { borderTopWidth: 1, borderColor: "#e9f0e9", paddingVertical: 11, marginTop: 5 }, strong: { fontSize: 14, fontWeight: "700", color: "#173b28" }, note: { color: "#60766a", fontSize: 12, marginTop: 5 },
+  buttons: { flexDirection: "row", flexWrap: "wrap", gap: 7, marginTop: 12 }, button: { paddingVertical: 9, paddingHorizontal: 12, borderRadius: 12, backgroundColor: "#fff", borderWidth: 1, borderColor: APP_COLORS.borde }, smallButton: { width: 37, alignItems: "center", paddingVertical: 8, borderRadius: 9, borderWidth: 1, borderColor: APP_COLORS.borde },
+  selected: { backgroundColor: APP_COLORS.campo, borderColor: APP_COLORS.campo }, buttonText: { color: APP_COLORS.texto, fontWeight: "700", fontSize: 13 }, selectedText: { color: "#fff" },
+  card: { backgroundColor: "#fff", borderWidth: 1, borderColor: APP_COLORS.suave, borderRadius: 16, padding: 15, marginTop: 14 }, title: { color: APP_COLORS.texto, fontSize: 19, fontWeight: "800" }, heading: { color: APP_COLORS.campo, fontSize: 15, fontWeight: "800", marginTop: 20 },
+  line: { borderTopWidth: 1, borderColor: APP_COLORS.suave, paddingVertical: 11, marginTop: 5 }, strong: { fontSize: 14, fontWeight: "700", color: APP_COLORS.texto }, note: { color: APP_COLORS.textoSecundario, fontSize: 12, marginTop: 5 },
 });

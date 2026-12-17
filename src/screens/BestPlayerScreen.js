@@ -213,7 +213,7 @@ export default function BestPlayerScreen({ route, navigation }) {
       </View>
       <View style={styles.voteHeader}>
         <View style={styles.headingRow}>
-          <Ionicons name="trophy-outline" color="#d4eeac" size={25} />
+          <Ionicons name="trophy-outline" color={APP_COLORS.textoClaro} size={25} />
           <Text style={styles.heading}>{votacion ? pollRoundLabel(votacion) : "Jugador de la fecha"}</Text>
         </View>
         <Text accessibilityLiveRegion="polite" style={styles.status}>{!votacion ? "Todavía no hay una votación para esta división."
@@ -225,9 +225,9 @@ export default function BestPlayerScreen({ route, navigation }) {
       {choosing && <><Text style={styles.label}>1. Seleccioná el equipo del jugador</Text>
       <TouchableOpacity accessibilityRole="button" accessibilityState={{ expanded: pickerOpen, disabled: !teams.length }}
         disabled={!teams.length} style={styles.picker} onPress={() => setPickerOpen(true)}>
-        <Ionicons name="shield-outline" color="#356149" size={20} />
+        <Ionicons name="shield-outline" color={APP_COLORS.campo} size={20} />
         <Text style={styles.teamName}>{selected?.name || selected?.nombre || "Elegir equipo"}</Text>
-        <Ionicons name="chevron-down" color="#356149" size={18} />
+        <Ionicons name="chevron-down" color={APP_COLORS.campo} size={18} />
       </TouchableOpacity>
       {selectedTeam && <Text style={styles.label}>2. Elegí al jugador de la fecha</Text>}</>}
     </>
@@ -237,7 +237,7 @@ export default function BestPlayerScreen({ route, navigation }) {
       {showCurrentResults && votes && <View style={styles.historyCard}>
         <Text style={styles.historyTitle}>{votacion?.phase === "cerrada" ? `Jugador de la ${pollRoundLabel(votacion).toLowerCase()}` : `Votación en vivo · ${pollRoundLabel(votacion)}`}</Text>
         <Text style={styles.historyDescription}>{totalVotes} {totalVotes === 1 ? "voto" : "votos"}{canVote ? " · Top 5 actualizado automáticamente" : ""}</Text>
-        <VoteRankingTable rows={currentRows} dark teams={teams} />
+        <VoteRankingTable rows={currentRows} teams={teams} />
       </View>}
       {showHistory && <View style={styles.historyCard}>
         <Text style={styles.historyTitle}>Ranking acumulado</Text>
@@ -248,7 +248,7 @@ export default function BestPlayerScreen({ route, navigation }) {
           <Text style={styles.historyHeading}>Más votos acumulados</Text>
           <VoteRankingTable rows={rankings.votes} teams={teams} />
           <Pressable accessibilityRole="button" accessibilityState={{ expanded: showAllHistory }} onPress={() => setShowAllHistory(value => !value)} style={{ paddingVertical: 14 }}>
-            <Text style={{ color: "#d5eaff", fontWeight: "800" }}>{showAllHistory ? "Mostrar top 5" : "Ver todos los jugadores votados"}</Text>
+            <Text style={{ color: APP_COLORS.campo, fontWeight: "800" }}>{showAllHistory ? "Mostrar top 5" : "Ver todos los jugadores votados"}</Text>
           </Pressable>
         </>}
       </View>}
@@ -284,7 +284,7 @@ export default function BestPlayerScreen({ route, navigation }) {
           <View style={styles.sheet}>
             <View style={styles.sheetHeader}><Text style={styles.sheetTitle}>Elegí un equipo</Text>
               <TouchableOpacity accessibilityRole="button" accessibilityLabel="Cerrar" style={styles.close} onPress={() => setPickerOpen(false)}>
-                <Ionicons name="close" size={22} color="#264936" />
+                <Ionicons name="close" size={22} color={APP_COLORS.texto} />
               </TouchableOpacity>
             </View>
             <ScrollView keyboardShouldPersistTaps="handled" style={{ flexGrow: 0 }}>
@@ -294,7 +294,7 @@ export default function BestPlayerScreen({ route, navigation }) {
                   onPress={() => { setSelectedTeam(team.id); setPickerOpen(false); }}>
                   <Image source={safeImage(team.logoUrl, FALLBACK_TEAM)} resizeMode="contain" style={styles.smallLogo} />
                   <Text style={styles.teamName}>{team.name || team.nombre || team.id}</Text>
-                  {team.id === selectedTeam && <Ionicons name="checkmark" size={19} color="#24553b" />}
+                  {team.id === selectedTeam && <Ionicons name="checkmark" size={19} color={APP_COLORS.texto} />}
                 </TouchableOpacity>
               ))}
             </ScrollView>
@@ -306,53 +306,53 @@ export default function BestPlayerScreen({ route, navigation }) {
 }
 
 const styles = StyleSheet.create({
-  liveLink: { alignSelf: "flex-start", marginTop: 14, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: "#a7d68f" },
-  liveLinkText: { color: "#e4f6d0", fontWeight: "800", fontSize: 14 },
-  historyCard: { backgroundColor: "#0b4b98", borderRadius: 18, padding: 16, marginTop: 16, borderWidth: 1, borderColor: "#326dae" },
-  historyTitle: { fontWeight: "800", fontSize: 19, color: "#fff" },
-  historyHeading: { fontWeight: "800", fontSize: 15, color: "#fff", marginTop: 16, marginBottom: 6 },
-  historyDescription: { color: "#d5eaff", fontSize: 12, marginTop: 3 },
-  historyRow: { flexDirection: "row", alignItems: "center", borderTopWidth: 1, borderColor: "#edf3ea", paddingVertical: 9 },
-  historyPosition: { width: 27, fontWeight: "800", color: "#268040" },
-  historyName: { color: "#173c29", fontWeight: "700", fontSize: 14 },
+  liveLink: { alignSelf: "flex-start", marginTop: 14, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: APP_COLORS.bordeOscuro },
+  liveLinkText: { color: APP_COLORS.suave, fontWeight: "800", fontSize: 14 },
+  historyCard: { backgroundColor: APP_COLORS.blanco, borderRadius: 18, padding: 16, marginTop: 16, borderWidth: 1, borderColor: APP_COLORS.borde },
+  historyTitle: { fontWeight: "800", fontSize: 19, color: APP_COLORS.azulOscuro },
+  historyHeading: { fontWeight: "800", fontSize: 15, color: APP_COLORS.texto, marginTop: 16, marginBottom: 6 },
+  historyDescription: { color: APP_COLORS.textoSecundario, fontSize: 13, marginTop: 3 },
+  historyRow: { flexDirection: "row", alignItems: "center", borderTopWidth: 1, borderColor: APP_COLORS.suave, paddingVertical: 9 },
+  historyPosition: { width: 27, fontWeight: "800", color: APP_COLORS.campo },
+  historyName: { color: APP_COLORS.texto, fontWeight: "700", fontSize: 14 },
   container: { flex: 1, width: "100%", maxWidth: 820, alignSelf: "center", backgroundColor: APP_COLORS.fondo },
   centerContent: { justifyContent: "center", alignItems: "center" },
   content: { padding: 16, paddingBottom: 32 },
   flex: { flex: 1, minWidth: 0 },
   divRow: { flexDirection: "row", gap: 8, marginBottom: 12 },
-  divBtn: { minHeight: 44, justifyContent: "center", paddingHorizontal: 16, borderWidth: 1, borderColor: "#c5d7ca", borderRadius: 18, backgroundColor: "#fff" },
+  divBtn: { minHeight: 44, justifyContent: "center", paddingHorizontal: 16, borderWidth: 1, borderColor: APP_COLORS.borde, borderRadius: 18, backgroundColor: "#fff" },
   selectedDiv: { backgroundColor: APP_COLORS.campo, borderColor: APP_COLORS.campo },
-  divText: { color: "#21452c", fontWeight: "700" },
+  divText: { color: APP_COLORS.texto, fontWeight: "700" },
   white: { color: "#fff" },
-  voteHeader: { backgroundColor: "#0b4b98", borderRadius: 18, padding: 16 },
+  voteHeader: { backgroundColor: APP_COLORS.azulOscuro, borderRadius: 18, padding: 16 },
   headingRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   heading: { flex: 1, color: "#fff", fontSize: 21, fontWeight: "800" },
-  status: { color: "#dcece1", fontSize: 14, lineHeight: 20, marginTop: 7 },
-  rankingToggle: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44, borderTopWidth: 1, borderColor: "#426c56", marginTop: 12 },
-  rankingLabel: { flex: 1, color: "#e4f6d0", fontSize: 14, fontWeight: "700" },
+  status: { color: APP_COLORS.suave, fontSize: 14, lineHeight: 20, marginTop: 7 },
+  rankingToggle: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44, borderTopWidth: 1, borderColor: APP_COLORS.campo, marginTop: 12 },
+  rankingLabel: { flex: 1, color: APP_COLORS.suave, fontSize: 14, fontWeight: "700" },
   rankRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 6 },
-  rank: { color: "#d4eeac", fontWeight: "800", minWidth: 18 },
+  rank: { color: APP_COLORS.textoClaro, fontWeight: "800", minWidth: 18 },
   rankName: { color: "#fff", fontWeight: "700", fontSize: 15 },
-  rankTeam: { color: "#dcece1", fontSize: 13 },
+  rankTeam: { color: APP_COLORS.suave, fontSize: 13 },
   smallLogo: { width: 26, height: 26 },
-  label: { marginTop: 18, marginBottom: 7, fontSize: 17, fontWeight: "800", color: "#173b28" },
-  picker: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 48, backgroundColor: "#fff", borderWidth: 1, borderColor: "#a9c1ae", paddingHorizontal: 13, borderRadius: 12, marginBottom: 12 },
-  teamName: { flex: 1, color: "#173b28", fontSize: 15, fontWeight: "700" },
-  card: { flexDirection: "row", alignItems: "center", gap: 12, borderRadius: 14, padding: 12, backgroundColor: "#fff", borderWidth: 1, borderColor: "#d5e1d7", marginBottom: 8 },
-  avatar: { width: 42, height: 42, borderRadius: 21, backgroundColor: "#e3eee6" },
-  name: { fontSize: 16, fontWeight: "700", color: "#192f23" },
-  sub: { fontSize: 13, color: "#4e6355", marginTop: 3 },
-  voteBtn: { backgroundColor: "#21643b", justifyContent: "center", minHeight: 44, paddingHorizontal: 14, borderRadius: 10 },
+  label: { marginTop: 18, marginBottom: 7, fontSize: 17, fontWeight: "800", color: APP_COLORS.texto },
+  picker: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 48, backgroundColor: "#fff", borderWidth: 1, borderColor: APP_COLORS.bordeOscuro, paddingHorizontal: 13, borderRadius: 12, marginBottom: 12 },
+  teamName: { flex: 1, color: APP_COLORS.texto, fontSize: 15, fontWeight: "700" },
+  card: { flexDirection: "row", alignItems: "center", gap: 12, borderRadius: 14, padding: 12, backgroundColor: "#fff", borderWidth: 1, borderColor: APP_COLORS.borde, marginBottom: 8 },
+  avatar: { width: 42, height: 42, borderRadius: 21, backgroundColor: APP_COLORS.suave },
+  name: { fontSize: 16, fontWeight: "700", color: APP_COLORS.texto },
+  sub: { fontSize: 13, color: APP_COLORS.campo, marginTop: 3 },
+  voteBtn: { backgroundColor: APP_COLORS.campo, justifyContent: "center", minHeight: 44, paddingHorizontal: 14, borderRadius: 10 },
   voteText: { color: "#fff", fontSize: 14, fontWeight: "700" },
-  myVote: { color: "#23653b", fontWeight: "700" },
-  emptyCard: { color: "#4c6254", padding: 16, textAlign: "center" },
-  overlay: { flex: 1, justifyContent: "center", alignItems: "center", padding: 20, backgroundColor: "rgba(8, 22, 13, 0.48)" },
+  myVote: { color: APP_COLORS.campo, fontWeight: "700" },
+  emptyCard: { color: APP_COLORS.campo, padding: 16, textAlign: "center" },
+  overlay: { flex: 1, justifyContent: "center", alignItems: "center", padding: 20, backgroundColor: APP_COLORS.sombra },
   sheet: { width: "100%", maxWidth: 420, maxHeight: "78%", borderRadius: 20, backgroundColor: "#fff", padding: 16 },
   sheetHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 6 },
-  sheetTitle: { fontSize: 19, fontWeight: "800", color: "#173b28" },
+  sheetTitle: { fontSize: 19, fontWeight: "800", color: APP_COLORS.texto },
   close: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   option: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 48, paddingHorizontal: 10, borderRadius: 10 },
-  selectedOption: { backgroundColor: "#e5f1e7" },
+  selectedOption: { backgroundColor: APP_COLORS.suave },
 });
 
 

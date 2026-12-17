@@ -1,3 +1,4 @@
+import { APP_COLORS } from "../theme/colors";
 import React, { useEffect, useState } from "react";
 import {
   View,
@@ -7,8 +8,10 @@ import {
   StyleSheet,
   ActivityIndicator,
   Switch,
-  ImageBackground,
+  Image,
+  ScrollView,
 } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
 import { auth } from "../services/firebase";
 import { signInWithEmailAndPassword, createUserWithEmailAndPassword } from "firebase/auth";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -78,20 +81,26 @@ export default function LoginScreen() {
   };
 
   return (
-    <ImageBackground
-      source={require("../../assets/FondoLogin.jpeg")}
+    <LinearGradient
+      colors={[APP_COLORS.azulProfundo, APP_COLORS.azulOscuro, APP_COLORS.azulMedio]}
       style={styles.background}
-      resizeMode="cover"
     >
-      <View style={styles.overlay}>
+      <View pointerEvents="none" style={styles.watermark}>
+        <Image source={require("../../assets/escudo-liga-colonia.png")} resizeMode="contain" style={styles.watermarkImage} />
+      </View>
+      <ScrollView contentContainerStyle={styles.layout} keyboardShouldPersistTaps="handled">
         <View style={styles.container}>
-          <Text style={styles.title}>{registerMode ? "Crear cuenta" : "Iniciar sesión"}</Text>
+          <View style={styles.brand}>
+            <Image source={require("../../assets/escudo-liga-colonia.png")} resizeMode="contain" style={styles.crest} />
+            <Text style={styles.leagueName}>Liga de Fútbol de Colonia</Text>
+          </View>
+          <Text accessibilityRole="header" style={styles.title}>{registerMode ? "Crear cuenta" : "Iniciar sesión"}</Text>
 
           {errorMsg ? <Text style={styles.error}>{errorMsg}</Text> : null}
 
           <TextInput
             placeholder="Email"
-            placeholderTextColor="#ccc"
+            placeholderTextColor={APP_COLORS.textoSecundario}
             style={styles.input}
             value={email}
             onChangeText={setEmail}
@@ -100,7 +109,7 @@ export default function LoginScreen() {
 
           <TextInput
             placeholder="Contraseña"
-            placeholderTextColor="#ccc"
+            placeholderTextColor={APP_COLORS.textoSecundario}
             secureTextEntry
             style={styles.input}
             value={password}
@@ -112,8 +121,8 @@ export default function LoginScreen() {
             <Switch
               value={rememberMe}
               onValueChange={setRememberMe}
-              thumbColor={rememberMe ? "#1b5e20" : "#ccc"}
-              trackColor={{ false: "rgba(255,255,255,0.3)", true: "#a5d6a7" }}
+              thumbColor={APP_COLORS.blanco}
+              trackColor={{ false: APP_COLORS.bordeOscuro, true: APP_COLORS.campo }}
             />
           </View>
 
@@ -134,10 +143,10 @@ export default function LoginScreen() {
                 : "¿No tenés cuenta? Crear una"}
             </Text>
           </TouchableOpacity>
-          <InstallAppButton />
+          <InstallAppButton compact />
         </View>
-      </View>
-    </ImageBackground>
+      </ScrollView>
+    </LinearGradient>
   );
 }
 
@@ -145,44 +154,57 @@ const styles = StyleSheet.create({
   background: {
     flex: 1,
   },
-  overlay: {
-    flex: 1,
-    backgroundColor: "rgba(10,61,10,0.7)",
+  watermark: { position: "absolute", right: 0, bottom: 0, width: 280, height: 310, opacity: 0.12, overflow: "hidden" },
+  watermarkImage: { position: "absolute", right: -56, bottom: -68, width: 340, height: 370 },
+  layout: {
+    flexGrow: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 18,
   },
   container: {
-    flex: 1,
-    justifyContent: "center",
-    padding: 25,
+    width: "100%",
+    maxWidth: 430,
+    padding: 24,
+    borderRadius: 22,
+    backgroundColor: APP_COLORS.blanco,
   },
+  brand: { alignItems: "center", gap: 9, marginBottom: 18 },
+  crest: { width: 63, height: 72 },
+  leagueName: { color: APP_COLORS.azulOscuro, fontSize: 15, fontWeight: "800", textAlign: "center" },
   title: {
-    fontSize: 28,
-    color: "white",
+    fontSize: 26,
+    color: APP_COLORS.texto,
     textAlign: "center",
-    marginBottom: 30,
-    fontWeight: "bold",
+    marginBottom: 18,
+    fontWeight: "900",
   },
   input: {
-    backgroundColor: "rgba(255,255,255,0.15)",
-    color: "white",
-    padding: 15,
-    borderRadius: 8,
-    marginBottom: 12,
+    backgroundColor: APP_COLORS.fondo,
+    borderColor: APP_COLORS.borde,
+    borderWidth: 1,
+    color: APP_COLORS.texto,
+    minHeight: 48,
+    paddingHorizontal: 13,
+    borderRadius: 10,
+    marginBottom: 10,
   },
   button: {
-    backgroundColor: "#1b5e20",
-    padding: 15,
-    borderRadius: 8,
+    backgroundColor: APP_COLORS.campo,
+    padding: 13,
+    borderRadius: 10,
     marginTop: 10,
   },
   buttonText: {
-    color: "white",
-    fontSize: 18,
+    color: APP_COLORS.blanco,
+    fontSize: 16,
+    fontWeight: "800",
     textAlign: "center",
   },
   toggle: {
-    color: "#fff",
+    color: APP_COLORS.campo,
     textAlign: "center",
-    marginTop: 20,
+    marginTop: 15,
     textDecorationLine: "underline",
   },
   rememberRow: {
@@ -193,11 +215,11 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   rememberText: {
-    color: "#fff",
+    color: APP_COLORS.texto,
     fontWeight: "600",
   },
   error: {
-    color: "red",
+    color: "#A32F2F",
     marginBottom: 10,
     textAlign: "center",
   },

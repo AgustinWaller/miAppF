@@ -1,3 +1,4 @@
+import { APP_COLORS } from "../theme/colors";
 import React, { useEffect, useState } from "react";
 import { Platform, Pressable, StyleSheet, Text } from "react-native";
 
@@ -35,5 +36,5 @@ const styles = StyleSheet.create({
   button: { minHeight: 44, alignItems: "center", justifyContent: "center", marginTop: 12 },
   text: { color: "#fff", fontSize: 14, fontWeight: "700", textDecorationLine: "underline" },
   compact: { minHeight: 48, alignItems: "center", justifyContent: "center", marginTop: 12 },
-  compactText: { color: "#21643b", fontSize: 14, fontWeight: "800" },
+  compactText: { color: APP_COLORS.campo, fontSize: 14, fontWeight: "800" },
 });

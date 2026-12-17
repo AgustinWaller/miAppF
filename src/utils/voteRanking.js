@@ -1,3 +1,4 @@
+import { NAMES } from "./season";
 import { phase } from "./pollWindow";
 
 export function pollRoundLabel(poll) {
@@ -5,7 +6,7 @@ export function pollRoundLabel(poll) {
   const value = poll.fechaNumero ?? poll.fecha ?? poll.round;
   const match = String(poll.id || "").match(/fecha[-_ ](\d+)/i);
   const number = Number(value || match?.[1]);
-  return Number.isInteger(number) && number > 0 ? `Fecha ${number}` : "Fecha sin identificar";
+  return Number.isInteger(number) && number > 0 ? [NAMES[poll.competition], `Fecha ${number}`].filter(Boolean).join(" · ") : "Fecha sin identificar";
 }
 
 export function pollWinners(polls, votesByPoll, players, teams = []) {

@@ -1,3 +1,4 @@
+import { APP_COLORS } from "../theme/colors";
 import React from "react";
 import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -35,11 +36,11 @@ export default function MatchCard({ home, away, played, live, date, onPress }) {
   return (
     <Pressable accessibilityRole="button" accessibilityHint="Abre el detalle del partido y los comentarios"
       onPress={onPress} style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
-      <LinearGradient colors={["#062d68", "#1055a4"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.cardInner}>
+      <LinearGradient colors={[APP_COLORS.azulOscuro, APP_COLORS.azulMedio]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.cardInner}>
       <View style={styles.meta}>
         <Text style={styles.status}>{live ? "En juego" : played ? "Finalizado" : "Por jugar"}</Text>
         {!!date && <Text style={styles.date}>{date}</Text>}
-        <Ionicons name="chevron-forward" size={16} color="#d5eaff" />
+        <Ionicons name="chevron-forward" size={16} color={APP_COLORS.textoClaro} />
       </View>
       <View style={styles.scoreRow}>
         <TeamSide team={home} />
@@ -57,12 +58,12 @@ export default function MatchCard({ home, away, played, live, date, onPress }) {
 }
 
 const styles = StyleSheet.create({
-  card: { borderColor: "#326dae", borderWidth: 1, borderRadius: 16, marginBottom: 9, overflow: "hidden" },
+  card: { borderColor: APP_COLORS.bordeOscuro, borderWidth: 1, borderRadius: 16, marginBottom: 9, overflow: "hidden" },
   cardInner: { paddingHorizontal: 12, paddingBottom: 12 },
   pressed: { opacity: 0.85 },
   meta: { flexDirection: "row", alignItems: "center", gap: 8, paddingTop: 10, marginBottom: 1 },
-  status: { color: "#d5eaff", fontSize: 12, fontWeight: "700", flex: 1 },
-  date: { color: "#d5eaff", fontSize: 12, flexShrink: 1 },
+  status: { color: APP_COLORS.textoClaro, fontSize: 12, fontWeight: "700", minWidth: 68 },
+  date: { color: APP_COLORS.textoClaro, fontSize: 12, flex: 1, textAlign: "right" },
   scoreRow: { flexDirection: "row", alignItems: "center", minHeight: 48, paddingVertical: 8 },
   teamSide: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 6 },
   awaySide: { justifyContent: "flex-end" },
@@ -70,8 +71,8 @@ const styles = StyleSheet.create({
   crest: { width: 32, height: 32 },
   name: { color: "#fff", fontSize: 14, fontWeight: "700", flexShrink: 1 },
   score: { width: 70, textAlign: "center", color: "#fff", fontSize: 20, fontWeight: "800", fontVariant: ["tabular-nums"] },
-  scorersRow: { flexDirection: "row", alignItems: "flex-start", borderTopWidth: 1, borderColor: "#527ca9", paddingTop: 7 },
-  scorers: { flex: 1, minWidth: 0, color: "#dceeff", fontSize: 12, lineHeight: 18 },
+  scorersRow: { flexDirection: "row", alignItems: "flex-start", borderTopWidth: 1, borderColor: APP_COLORS.bordeOscuro, paddingTop: 7 },
+  scorers: { flex: 1, minWidth: 0, color: APP_COLORS.textoClaro, fontSize: 12, lineHeight: 18 },
   scorerSpacer: { width: 20 },
   alignRight: { textAlign: "right" },
 });

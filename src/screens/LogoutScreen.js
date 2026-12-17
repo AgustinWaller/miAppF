@@ -1,3 +1,4 @@
+import { APP_COLORS } from "../theme/colors";
 import { useEffect } from "react";
 import { View, ActivityIndicator } from "react-native";
 import { signOut } from "firebase/auth";
@@ -16,7 +17,7 @@ export default function LogoutScreen({ navigation }) {
   }, []);
 
   return (
-    <View style={{ flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: "#0a3d0a" }}>
+    <View style={{ flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: APP_COLORS.azulOscuro }}>
       <ActivityIndicator size="large" color="#fff" />
     </View>
   );

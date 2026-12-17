@@ -334,7 +334,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: APP_COLORS.cielo,
   },
-  featuredCard: { borderColor: "#a8cdaa", borderWidth: 1.5, padding: 18 },
+  featuredCard: { borderColor: APP_COLORS.bordeOscuro, borderWidth: 1.5, padding: 18 },
   cardHeader: {
     flexDirection: "row",
     alignItems: "flex-start",

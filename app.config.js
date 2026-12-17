@@ -29,8 +29,8 @@ export default ({ config }) => {
       ...config.android,
       package: "com.agustinwaller.myappf",
       adaptiveIcon: {
-        foregroundImage: "./assets/icon.png",
-        backgroundColor: "#031f4a",
+        foregroundImage: "./assets/adaptive-icon.png",
+        backgroundColor: "#0D2373",
       },
     },
     assetBundlePatterns: ["**/*"],

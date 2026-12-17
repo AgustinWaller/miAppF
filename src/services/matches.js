@@ -3,14 +3,15 @@ import { db } from "./firebase";
 import {
   collection,
   doc,
-  getDocs,
+  getDocs, query, where,
   serverTimestamp,
   onSnapshot,
   runTransaction,
 } from "firebase/firestore";
-import { parseFixtureDay, prepareFixtures } from "../utils/fixture";
+import { YEAR, tieBreak, isRegular } from "../utils/season";
+import { scheduleFields, prepareFixtures } from "../utils/fixture";
 
-function normalizeMatch(raw, id) {
+export function normalizeMatch(raw, id) {
   const r = { ...raw, id };
   const dateIso = r.scheduledAt ? r.dateIso || null : r.dateIso || r.date_iso || r.fechaCalendario || r.fecha || null;
   const divisionId = r.divisionId || r.divisionalId || r.division || null;
@@ -51,7 +52,7 @@ function normalizeMatch(raw, id) {
 const normalizeTeamId = (value) => String(value || "").trim().toLowerCase();
 
 function resultSignature(match) {
-  const fields = [match.localId, match.visitanteId, match.hasResult, match.enJuego === true, match.golesLocal, match.golesVisitante, match.resultUpdatedAt, match.eventos];
+  const fields = [match.localId, match.visitanteId, match.hasResult, match.enJuego === true, match.golesLocal, match.golesVisitante, match.resultUpdatedAt, match.extraTime, match.penalties, match.eventos];
   // Los eventos pueden llegar con sus campos en distinto orden desde la caché.
   return JSON.stringify(fields, (_, value) => {
     if (!value || Object.getPrototypeOf(value) !== Object.prototype) return value;
@@ -61,7 +62,7 @@ function resultSignature(match) {
 
 export async function updateMatchResult(
   matchId,
-  { golesLocal, golesVisitante, localId, visitanteId, eventos = [], jugadores = [], original, enJuego = false },
+  { golesLocal, golesVisitante, localId, visitanteId, eventos = [], jugadores = [], original, enJuego = false, extraTime = false, penalties = null },
   user
 ) {
   if (!matchId) throw new Error("Falta identificar el partido.");
@@ -120,31 +121,34 @@ export async function updateMatchResult(
     }
     transaction.update(ref, {
       golesLocal: home, golesVisitante: away, eventos, resultadoCargado: true, enJuego,
+      ...tieBreak(current, home, away, enJuego, extraTime, penalties),
       resultUpdatedAt: serverTimestamp(), resultUpdatedBy: user.uid,
       resultUpdatedByName: user.displayName || "Corresponsal",
     });
   });
 }
 
+const seasonMatches = () => query(collection(db, "matches"),where("season","==",YEAR));
+
 function divisionMatches(snap, divisionId, order = "asc") {
   const all = snap.docs.map(d => normalizeMatch(d.data(), d.id));
-  const filtered = all.filter(m => m.deleted !== true && (m.divisionId || "A") === divisionId);
+  const filtered = all.filter(m => m.deleted !== true && m.season === YEAR && (!divisionId || m.divisionId === divisionId));
   return filtered.sort((a, b) => String(a.dateIso).localeCompare(String(b.dateIso)) * (order === "desc" ? -1 : 1));
 }
 
 export async function getMatchesByDivision(divisionId = "A", { order = "asc" } = {}) {
-  return divisionMatches(await getDocs(collection(db, "matches")), divisionId, order);
+  return divisionMatches(await getDocs(seasonMatches()), divisionId, order);
 }
 
 export function listenMatchesByDivision(division, onMatches, onError) {
-  return onSnapshot(collection(db, "matches"), snap => onMatches(divisionMatches(snap, division)), onError);
+  return onSnapshot(seasonMatches(), snap => onMatches(divisionMatches(snap, division)), onError);
 }
 
 export async function createRoundMatches(draft, user) {
   if (!user?.uid) throw new Error("Iniciá sesión para programar partidos.");
-  const latestMatches = await getMatchesByDivision(draft.division);
+  const latestMatches = (await getMatchesByDivision(draft.division)).filter(m => isRegular(m) && m.competition === draft.competition);
   const fixtures = prepareFixtures({ ...draft, matches: latestMatches });
-  const calendarRef = doc(db, "fixtureCalendars", `${draft.division}:${Number(draft.round)}`);
+  const calendarRef = doc(db, "fixtureCalendars", `${YEAR}:${draft.competition}:${draft.division}:${Number(draft.round)}`);
   await runTransaction(db, async transaction => {
     const refs = fixtures.map(item => doc(db, "matches", item.id));
     const [calendar, ...existing] = await Promise.all([transaction.get(calendarRef), ...refs.map(ref => transaction.get(ref))]);
@@ -176,8 +180,8 @@ export async function removeMatch(match, user) {
     const current = normalizeMatch(snap.data(), snap.id);
     if (resultSignature(match) !== resultSignature(current)) throw new Error("El partido cambió. Actualizá la lista antes de eliminarlo.");
     const round = Number(current.fechaNumero);
-    const calendarRef = ["A", "B"].includes(current.divisionId) && Number.isSafeInteger(round) && round > 0
-      ? doc(db, "fixtureCalendars", `${current.divisionId}:${round}`) : null;
+    const calendarRef = isRegular(current) && ["A", "B"].includes(current.divisionId) && Number.isSafeInteger(round) && round > 0
+      ? doc(db, "fixtureCalendars", `${current.season}:${current.competition}:${current.divisionId}:${round}`) : null;
     const calendar = calendarRef ? await transaction.get(calendarRef) : null;
     if (calendar?.exists()) {
       const slots = { ...(calendar.data().slots || {}) };
@@ -188,17 +192,17 @@ export async function removeMatch(match, user) {
   });
 }
 
-export async function changeMatchDay(match, day, user) {
+export async function changeMatchDay(match, day, time, venue, user) {
   if (!user?.uid) throw new Error("Iniciá sesión para cambiar el día.");
-  const dateIso = parseFixtureDay(day);
+  const when = scheduleFields(day, time, venue);
   const ref = doc(db, "matches", match.id);
   await runTransaction(db, async transaction => {
     const snap = await transaction.get(ref);
     if (!snap.exists()) throw new Error("Este partido ya no está en el calendario.");
     const current = normalizeMatch(snap.data(), snap.id);
-    if (current.hasResult || JSON.stringify(current.dateIso) !== JSON.stringify(match.dateIso)) {
+    if (current.deleted || current.hasResult || ["dateIso","time","venue","localId","visitanteId"].some(k => current[k] !== match[k])) {
       throw new Error("El partido cambió. Volvé a abrirlo para revisar el día y el resultado.");
     }
-    transaction.update(ref, { dateIso, scheduledBy: user.uid, scheduledAt: serverTimestamp() });
+    transaction.update(ref, { ...when, scheduledBy: user.uid, scheduledAt: serverTimestamp() });
   });
 }

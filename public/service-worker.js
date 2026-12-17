@@ -1,4 +1,4 @@
-const CACHE_NAME = "futbol-offline-v1";
+const CACHE_NAME = "futbol-offline-v3";
 const OFFLINE_PAGE = "/sin-conexion.html";
 
 self.addEventListener("install", event => {

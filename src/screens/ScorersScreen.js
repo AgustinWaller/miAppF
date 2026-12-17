@@ -1,3 +1,5 @@
+import CompetitionPicker from "../components/CompetitionPicker";
+import {CUPS, ORDER} from "../utils/season";
 import React, { useMemo, useState, useCallback } from 'react';
 import { View, Text, StyleSheet, FlatList, ActivityIndicator, TouchableOpacity, Image } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
@@ -12,6 +14,7 @@ import { APP_COLORS } from '../theme/colors';
 export default function ScorersScreen({ route }) {
   const navigation = useNavigation();
   const initialDivision = route?.params?.division ?? 'A';
+  const [competition,setCompetition] = useState("all");
   const [division, setDivision] = useState(initialDivision);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -53,7 +56,7 @@ export default function ScorersScreen({ route }) {
     const tally = {};
     const playersById = new Map(players.map((player) => [String(player.id), player]));
     matches.forEach(m => {
-      if (!m.hasResult) return;
+      if (!m.hasResult || (competition!=="all" && m.competition!==competition)) return;
       (m.eventos || []).forEach(ev => {
         const type = String(ev?.tipo || ev?.type || "").toLowerCase();
         const playerId = String(ev?.jugadorId || ev?.playerId || "");
@@ -76,12 +79,15 @@ export default function ScorersScreen({ route }) {
     return Object.entries(tally)
       .map(([jugadorId, goles]) => ({ id: jugadorId, nombre: playerName(jugadorId), goles, player: playersById.get(jugadorId) }))
       .sort((a,b) => b.goles - a.goles || a.nombre.localeCompare(b.nombre));
-  }, [matches, players, playerName]);
+  }, [matches, players, playerName, competition]);
 
   return (
     <View style={styles.container}>
+      <CompetitionPicker items={["all",...ORDER]} value={competition} onChange={c=>{
+        setCompetition(c); setDivision(d=>CUPS.includes(c)?"AB":d==="AB"?"A":d);
+      }}/>
       <View style={styles.divRow}>
-        {['A','B'].map(d => (
+        {division!=="AB" && ['A','B'].map(d => (
           <TouchableOpacity key={d} style={[styles.divBtn, division === d && styles.divBtnActive]} onPress={() => setDivision(d)}>
             <Text style={[styles.divText, division === d && styles.divTextActive]}>{d}</Text>
           </TouchableOpacity>
@@ -102,7 +108,7 @@ export default function ScorersScreen({ route }) {
               <Text style={styles.rank}>{index + 1}</Text>
               <Image source={safeImage(item.player?.photoUrl,FALLBACK_PLAYER)} style={styles.avatar} />
               <Text style={styles.name}>{item.nombre}</Text>
-              {teams.find(team => team.id === item.player?.teamId)?.logoUrl ? <Image accessibilityLabel={teams.find(team => team.id === item.player?.teamId)?.name || "Equipo"} source={safeImage(teams.find(team => team.id === item.player?.teamId)?.logoUrl, FALLBACK_TEAM)} resizeMode="contain" style={styles.crest} /> : <Text style={{ color: "#d5eaff", fontSize: 11, maxWidth: 75 }}>{teams.find(team => team.id === item.player?.teamId)?.name || "Equipo"}</Text>}
+              {teams.find(team => team.id === item.player?.teamId)?.logoUrl ? <Image accessibilityLabel={teams.find(team => team.id === item.player?.teamId)?.name || "Equipo"} source={safeImage(teams.find(team => team.id === item.player?.teamId)?.logoUrl, FALLBACK_TEAM)} resizeMode="contain" style={styles.crest} /> : <Text style={styles.clubName}>{teams.find(team => team.id === item.player?.teamId)?.name || "Equipo"}</Text>}
               <Text style={styles.goals}>{item.goles}</Text>
             </TouchableOpacity>
           )}
@@ -123,12 +129,13 @@ const styles = StyleSheet.create({
   divTextActive: { color: APP_COLORS.blanco },
   reload: { marginLeft: 'auto' },
   reloadTxt: { color: APP_COLORS.campo, fontWeight: '700' },
-  row: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#0b4b98', borderRadius: 12, padding: 12, marginBottom: 8, borderWidth: 1, borderColor: '#326dae' },
-  rank: { width: 28, textAlign: 'center', fontWeight: '800', color: '#d5eaff' },
-  avatar: { width: 42, height: 42, borderRadius: 21, marginHorizontal: 10, backgroundColor: '#edf3ed' },
-  name: { flex: 1, fontWeight: '700', color: '#fff' },
+  row: { flexDirection: 'row', alignItems: 'center', backgroundColor: APP_COLORS.blanco, borderRadius: 12, padding: 12, marginBottom: 8, borderWidth: 1, borderColor: APP_COLORS.borde },
+  rank: { width: 28, textAlign: 'center', fontWeight: '800', color: APP_COLORS.campo },
+  avatar: { width: 42, height: 42, borderRadius: 21, marginHorizontal: 10, backgroundColor: APP_COLORS.suave },
+  name: { flex: 1, minWidth: 0, fontWeight: '700', color: APP_COLORS.texto },
   crest: { width: 27, height: 27, marginLeft: 6 },
-  goals: { marginLeft: 8, fontWeight: '700', color: '#fff' },
+  clubName: { color: APP_COLORS.textoSecundario, fontSize: 12, maxWidth: 75 },
+  goals: { marginLeft: 8, minWidth: 34, paddingVertical: 5, paddingHorizontal: 6, borderRadius: 8, textAlign: 'center', fontWeight: '800', color: APP_COLORS.azulOscuro, backgroundColor: APP_COLORS.cielo, fontVariant: ['tabular-nums'] },
   empty: { textAlign: 'center', marginTop: 24, color: APP_COLORS.texto },
 });
 
