@@ -2,8 +2,14 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function signed() { return request.auth != null; }
-    function admin() { return signed() && get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.get('role','') == 'admin'; }
-    function editor() { return signed() && get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.get('role','') in ['admin','corresponsal']; }
+    function verified() { return signed() && request.auth.token.get('email_verified', false) == true; }
+    function profile() { return get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data; }
+    function admin() { return verified() && profile().get('role','') == 'admin'; }
+    function canScore(m) {
+      return admin() || (verified() && profile().get('role','') == 'corresponsal'
+        && profile().get('assignedTeamId','') in [m.localId,m.visitanteId]
+        && (!m.get('resultadoCargado',false) || m.get('enJuego',false)));
+    }
     match /news/{id} { allow read: if true; }
     match /players/{id} {
       allow read: if true;
@@ -40,8 +46,8 @@ service cloud.firestore {
     }
     match /fixtureCalendars/{id} {
       allow read: if signed();
-      allow create, update: if editor()
-        && request.resource.data.keys().hasOnly(['slots','updatedBy','updatedAt'])
+      allow create, update: if admin()
+        && request.resource.data.keys().hasOnly(['slots','pollId','updatedBy','updatedAt'])
         && request.resource.data.slots is map && request.resource.data.slots.size() <= 200
         && request.resource.data.updatedBy == request.auth.uid && request.resource.data.updatedAt == request.time;
     }
@@ -77,12 +83,13 @@ service cloud.firestore {
               && m.penalties[0] >= 0 && m.penalties[1] >= 0 && m.penalties[0] != m.penalties[1]
               && (!(m.competition in ['apertura','clausura']) || m.extraTime)));
       }
-      allow create: if editor() && validMatch(request.resource.data);
-      allow update: if editor() && resource.data.get('deleted', false) == true && validMatch(request.resource.data);
-      allow update: if editor() && resource.data.get('deleted', false) == false && resource.data.get('resultadoCargado', false) == false
+      allow create: if admin() && validMatch(request.resource.data);
+      allow update: if admin() && resource.data.get('deleted', false) == true && validMatch(request.resource.data);
+      allow update: if admin() && resource.data.get('deleted', false) == false && resource.data.get('resultadoCargado', false) == false
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['dateIso','time','venue','scheduledAt','scheduledBy'])
         && validSchedule(request.resource.data);
-      allow update: if editor() && resource.data.get('deleted', false) == false
+      allow update: if canScore(resource.data) && resource.data.get('deleted', false) == false
+        && request.resource.data.resultUpdatedByName is string && request.resource.data.resultUpdatedByName.size() <= 120
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['golesLocal','golesVisitante','resultadoCargado','eventos','resultUpdatedAt','resultUpdatedBy','resultUpdatedByName','enJuego','extraTime','penalties'])
         && validDefinition(request.resource.data)
         && request.resource.data.enJuego is bool
@@ -99,47 +106,117 @@ service cloud.firestore {
     match /profiles/{uid} {
       allow get: if signed() && (request.auth.uid == uid || admin());
       allow list: if admin();
-      allow create: if admin() || (signed() && request.auth.uid == uid && !request.resource.data.keys().hasAny(['role']));
-      allow update: if admin() || (signed() && request.auth.uid == uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName','photoUrl','email','updatedAt']));
+      function ownProfile() {
+        let p = request.resource.data;
+        return verified() && request.auth.uid == uid && p.updatedAt == request.time
+          && p.email == request.auth.token.email && p.displayName is string
+          && p.displayName.size() > 0 && p.displayName.size() <= 80
+          && p.photoUrl is string && p.photoUrl.size() <= 2048;
+      }
+      allow create: if ownProfile() && request.resource.data.keys().hasOnly(['displayName','photoUrl','email','updatedAt']);
+      allow update: if ownProfile() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName','photoUrl','email','updatedAt']);
+      allow update: if admin() && request.auth.uid != uid && resource.data.get('role','') != 'admin'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role','assignedTeamId','roleUpdatedAt'])
+        && request.resource.data.roleUpdatedAt == request.time
+        && ((request.resource.data.role == 'usuario' && request.resource.data.assignedTeamId == null)
+          || (request.resource.data.role == 'corresponsal'
+            && exists(/databases/$(database)/documents/teams/$(request.resource.data.assignedTeamId))));
     }
-    match /votacion/{id} { allow read: if true; allow create, update: if admin(); }
+    match /votacion/{id} { allow read: if signed(); allow create, update: if admin(); }
     match /pollCalendars/{division} { allow read: if signed(); allow write: if admin(); }
+
+    function countAt(path) { return exists(path) ? get(path).data.count : 0; }
+    function changedBy(path, delta) {
+      return getAfter(path).data.count == countAt(path) + delta;
+    }
+    function validCount() {
+      return request.resource.data.keys().hasOnly(['count']) && request.resource.data.count is int
+        && request.resource.data.count >= 0;
+    }
     match /votacion/{id}/votes/{uid} {
-      allow read: if signed();
-      allow create: if signed() && request.auth.uid == uid
+      function eligible(pid) {
+        let p = get(/databases/$(database)/documents/votacion/$(id)).data;
+        let player = get(/databases/$(database)/documents/players/$(pid)).data;
+        return p.abierto == true && !p.get('cancelada', false) && p.abre <= request.time && p.cierra > request.time
+          && !player.get('simulated',false) && player.divisionId == p.divisionId
+          && get(/databases/$(database)/documents/fixtureCalendars/$(p.calendarId)).data.pollId == id;
+      }
+      allow get: if signed() && request.auth.uid == uid;
+      allow create: if verified() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['jugadorId','usuarioId','createdAt'])
         && request.resource.data.usuarioId == uid && request.resource.data.createdAt == request.time
-        && get(/databases/$(database)/documents/votacion/$(id)).data.abierto == true
-        && get(/databases/$(database)/documents/votacion/$(id)).data.abre <= request.time
-        && get(/databases/$(database)/documents/votacion/$(id)).data.cierra > request.time
-        && get(/databases/$(database)/documents/players/$(request.resource.data.jugadorId)).data.get('divisionId','A') == get(/databases/$(database)/documents/votacion/$(id)).data.divisionId;
+        && eligible(request.resource.data.jugadorId)
+        && changedBy(/databases/$(database)/documents/votacion/$(id)/totals/$(request.resource.data.jugadorId),1);
+    }
+    match /votacion/{id}/totals/{pid} {
+      function newBallot(uid) {
+        let ballot = /databases/$(database)/documents/votacion/$(id)/votes/$(uid);
+        return !exists(ballot) && getAfter(ballot).data.jugadorId == pid;
+      }
+      allow read: if signed();
+      allow create,update: if verified() && validCount() && newBallot(request.auth.uid)
+        && request.resource.data.count == (resource == null ? 1 : resource.data.count+1);
     }
     match /favoriteSelections/{uid} {
-      allow read: if signed() && request.auth.uid == uid;
-      allow create: if signed() && request.auth.uid == uid
-        && existsAfter(/databases/$(database)/documents/teamFavorites/$(request.resource.data.teamId)/votes/$(uid));
-      allow update: if signed() && request.auth.uid == uid
-        && request.resource.data.teamId is string
-        && request.resource.data.teamId != resource.data.teamId
-        && existsAfter(/databases/$(database)/documents/teamFavorites/$(request.resource.data.teamId)/votes/$(uid))
-        && !existsAfter(/databases/$(database)/documents/teamFavorites/$(resource.data.teamId)/votes/$(uid));
-      allow delete: if signed() && request.auth.uid == uid
-        && !existsAfter(/databases/$(database)/documents/teamFavorites/$(resource.data.teamId)/votes/$(uid));
+      function validChoice() {
+        return verified() && request.auth.uid == uid && request.resource.data.keys().hasOnly(['teamId','divisionId'])
+          && get(/databases/$(database)/documents/teams/$(request.resource.data.teamId)).data.divisionId == request.resource.data.divisionId
+          && existsAfter(/databases/$(database)/documents/teamFavorites/$(request.resource.data.teamId)/votes/$(uid));
+      }
+      function removed() {
+        return !existsAfter(/databases/$(database)/documents/teamFavorites/$(resource.data.teamId)/votes/$(uid));
+      }
+      allow get: if signed() && request.auth.uid == uid;
+      allow create: if validChoice();
+      allow update: if validChoice() && request.resource.data.teamId != resource.data.teamId && removed();
+      allow delete: if verified() && request.auth.uid == uid && removed();
     }
-    match /teamFavorites/{teamId} { allow read: if signed(); }
+    match /teamFavorites/{teamId} {
+      function validChange(uid) {
+        let path = /databases/$(database)/documents/teamFavorites/$(teamId)/votes/$(uid);
+        let oldCount = resource == null ? 0 : resource.data.count;
+        return (!exists(path) && existsAfter(path) && request.resource.data.count == oldCount+1)
+          || (exists(path) && !existsAfter(path) && request.resource.data.count == oldCount-1);
+      }
+      allow read: if signed();
+      allow create,update: if verified() && validCount() && validChange(request.auth.uid);
+    }
     match /teamFavorites/{teamId}/votes/{uid} {
-      allow read: if signed();
-      allow create, update: if signed() && request.auth.uid == uid && request.resource.data.userId == uid && request.resource.data.teamId == teamId && getAfter(/databases/$(database)/documents/favoriteSelections/$(uid)).data.teamId == teamId;
-      allow delete: if signed() && request.auth.uid == uid
+      allow get: if signed() && request.auth.uid == uid;
+      allow create: if verified() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['userId','teamId','divisionId','createdAt'])
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.userId == uid && request.resource.data.teamId == teamId
+        && getAfter(/databases/$(database)/documents/favoriteSelections/$(uid)).data.teamId == teamId
+        && changedBy(/databases/$(database)/documents/teamFavorites/$(teamId),1);
+      allow delete: if verified() && request.auth.uid == uid
         && (!existsAfter(/databases/$(database)/documents/favoriteSelections/$(uid))
-            || getAfter(/databases/$(database)/documents/favoriteSelections/$(uid)).data.teamId != teamId);
+            || getAfter(/databases/$(database)/documents/favoriteSelections/$(uid)).data.teamId != teamId)
+        && changedBy(/databases/$(database)/documents/teamFavorites/$(teamId),-1);
     }
-    match /matchComments/{id}/messages/{message} {
-      allow read: if signed();
-      allow create: if signed() && request.resource.data.userId == request.auth.uid;
+    match /commentLimits/{uid} {
+      allow create,update: if verified() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['root','targetId','message','at'])
+        && request.resource.data.root in ['matchComments','newsComments']
+        && request.resource.data.targetId is string && request.resource.data.targetId.size() <= 200
+        && request.resource.data.message is string && request.resource.data.message.size() <= 100
+        && request.resource.data.at == request.time
+        && (resource == null || request.time >= resource.data.at + duration.value(10,'s'));
     }
-    match /newsComments/{id}/messages/{message} {
-      allow read: if signed();
-      allow create: if signed() && request.resource.data.userId == request.auth.uid;
+    match /{root}/{id}/messages/{message} {
+      function validComment(c) {
+        let stamp = getAfter(/databases/$(database)/documents/commentLimits/$(request.auth.uid)).data;
+        return stamp.message == message && stamp.root == root && stamp.targetId == id && stamp.at == request.time
+          && c.keys().hasOnly(['body','userId','displayName','photoUrl','divisionId','createdAt'])
+          && c.userId == request.auth.uid && c.createdAt == request.time
+          && c.body is string && c.body.size() > 0 && c.body.size() <= 500
+          && c.displayName is string && c.displayName.size() <= 80 && !c.displayName.matches('.*@.*')
+          && c.photoUrl is string && c.photoUrl.size() <= 2048 && c.divisionId in ['A','B','AB',''];
+      }
+      allow read: if signed() && root in ['matchComments','newsComments'];
+      allow create: if verified() && validComment(request.resource.data)
+        && ((root == 'matchComments' && !get(/databases/$(database)/documents/matches/$(id)).data.get('deleted',false))
+          || (root == 'newsComments' && exists(/databases/$(database)/documents/news/$(id))));
     }
   }
 }

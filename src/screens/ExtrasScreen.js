@@ -347,7 +347,7 @@ export default function ExtrasScreen() {
       //
       const voteDocsMap = new Map();
       // El historial del año no mezcla temporadas.
-      voteDocsSnap?.docs?.filter(snap => snap.data().season === YEAR).forEach((snap) => {
+      voteDocsSnap?.docs?.filter(snap => snap.data().season === YEAR && !snap.data().cancelada).forEach((snap) => {
         voteDocsMap.set(snap.id, { id: snap.id, ...snap.data() });
       });
       // openVoteDocs viene del helper getOpenVotacionesByDivision (si existe en tu proyecto)
@@ -363,16 +363,8 @@ export default function ExtrasScreen() {
 
       await Promise.all(
         voteDocs.map(async (voteDoc) => {
-          // votes subcollection
-          const votesSnap = await getDocs(collection(doc(db, "votacion", voteDoc.id), "votes"));
-          const voteCount = votesSnap.docs.reduce((acc, vdoc) => {
-            const d = vdoc.data() || {};
-            // votos por jugadorId (varios nombres segun tus datos)
-            const pid = d.jugadorId || d.jugador || d.playerId || d.player || "";
-            if (!pid) return acc;
-            acc[pid] = (acc[pid] || 0) + 1;
-            return acc;
-          }, {});
+          const votesSnap = await getDocs(collection(doc(db, "votacion", voteDoc.id), "totals"));
+          const voteCount = Object.fromEntries(votesSnap.docs.map(d=>[d.id,d.data().count]));
 
           // sumar al acumulado global
           Object.entries(voteCount).forEach(([pid, c]) => {

@@ -1,3 +1,4 @@
+import SecondFactor from "../components/SecondFactor";
 ﻿import React, { useEffect, useMemo, useState } from "react";
 import {
   View,
@@ -174,6 +175,7 @@ export default function ProfileScreen() {
       <Text style={styles.label}>Nombre para mostrar</Text>
       <TextInput
         style={styles.input}
+        maxLength={80}
         value={displayName}
         onChangeText={(text) => {
           setHasEditedName(true);
@@ -189,6 +191,7 @@ export default function ProfileScreen() {
 
       <Text style={styles.label}>Acceso</Text>
       <Text style={styles.readonly}>{profile?.role === "admin" ? "Administrador" : profile?.role === "corresponsal" ? "Corresponsal" : "Usuario"}</Text>
+      {profile?.role==="admin" && <SecondFactor user={currentUser} />}
       <Text style={styles.label}>ID de usuario</Text>
       <Text selectable style={styles.readonly}>{currentUser.uid}</Text>
 

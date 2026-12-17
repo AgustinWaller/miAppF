@@ -46,7 +46,7 @@ export default function ResultsEntryScreen({route, navigation}) {
   const [profileLoading, setProfileLoading] = useState(true);
   const [division, setDivision] = useState(route?.params?.division || "A");
   const [allMatches, setMatches] = useState([]);
-  const matches = useMemo(()=>allMatches.filter(m=>m.competition===competition), [allMatches,competition]);
+  const matches = useMemo(()=>allMatches.filter(m=>m.competition===competition && (profile?.role==="admin" || ([m.localId,m.visitanteId].includes(profile?.assignedTeamId) && (!m.hasResult || m.enJuego)))), [allMatches,competition,profile]);
   const regular = matches.filter(isRegular);
   const [teams, setTeams] = useState([]);
   const [players, setPlayers] = useState([]);
@@ -335,7 +335,7 @@ export default function ResultsEntryScreen({route, navigation}) {
         {item.resultUpdatedByName ? <Text style={styles.editorName}>Última carga: {item.resultUpdatedByName}</Text> : null}
         <View style={styles.editHint}><Ionicons name="create-outline" size={15} color={APP_COLORS.campo} /><Text style={styles.editHintText}>{!item.hasResult ? "Tocá para cargar marcador y goles" : complete ? "Tocá para corregir" : "Tocá para completar los goleadores"}</Text></View>
       </Pressable>
-      {!item.hasResult ? <Pressable accessibilityRole="button" onPress={() => { setNotice(""); setSchedule({ round: item.fechaNumero, match: item }); }} style={styles.changeDay}>
+      {profile?.role==="admin" && !item.hasResult ? <Pressable accessibilityRole="button" onPress={() => { setNotice(""); setSchedule({ round: item.fechaNumero, match: item }); }} style={styles.changeDay}>
         <Ionicons name="calendar-outline" size={16} color={APP_COLORS.campo} /><Text style={styles.editHintText}>Cambiar programación</Text>
       </Pressable> : null}
       {profile?.role === "admin" ? <Pressable accessibilityRole="button" accessibilityLabel={`Eliminar partido ${home} contra ${away}`} onPress={() => { setRemoveError(""); setRemovingMatch(item); }} style={{ paddingVertical: 12 }}><Text style={{ color: "#a32f2f", fontWeight: "700" }}>Eliminar partido</Text></Pressable> : null}
@@ -358,7 +358,7 @@ export default function ResultsEntryScreen({route, navigation}) {
         <View style={styles.modalOverlay}><View style={styles.modalCard}>
           <Text style={styles.modalTitle}>¿Eliminar este partido?</Text>
           <Text style={{ color: APP_COLORS.campo, marginTop: 12, lineHeight: 20 }}>{removingMatch ? `${teamsById.get(removingMatch.localId)?.name || removingMatch.localId} vs ${teamsById.get(removingMatch.visitanteId)?.name || removingMatch.visitanteId}` : ""}</Text>
-          <Text style={{ color: APP_COLORS.textoSecundario, marginTop: 8, lineHeight: 20 }}>Se quitará de los resultados, la tabla y los goleadores. Se conservará un registro para el administrador.</Text>
+          <Text style={{ color: APP_COLORS.textoSecundario, marginTop: 8, lineHeight: 20 }}>Se quitará de los resultados, la tabla y los goleadores. Si la fecha tiene una votación, se anulará con sus resultados. Se conservará un registro privado.</Text>
           {!!removeError && <Text accessibilityLiveRegion="polite" style={{ color: "#a32f2f", marginTop: 10 }}>{removeError}</Text>}
           <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 16, marginTop: 20 }}>
             <Pressable accessibilityRole="button" disabled={removing} onPress={() => setRemovingMatch(null)} style={{ padding: 10 }}><Text style={{ color: APP_COLORS.texto, fontWeight: "700" }}>Cancelar</Text></Pressable>
@@ -374,7 +374,7 @@ export default function ResultsEntryScreen({route, navigation}) {
       </Modal>
       <View style={styles.pageHeader}>
         <View style={{ flex: 1 }}><Text style={styles.title}>Partidos y goles</Text></View>
-        {league ? <Pressable accessibilityRole="button" disabled={loading || !!error} onPress={() => { setNotice(""); setSchedule({ round: (rounds[0] || 0) + 1 }); }} style={styles.programButton}>
+        {profile?.role==="admin" && league ? <Pressable accessibilityRole="button" disabled={loading || !!error} onPress={() => { setNotice(""); setSchedule({ round: (rounds[0] || 0) + 1 }); }} style={styles.programButton}>
           <Ionicons name="add" size={19} color="#fff" /><Text style={styles.programText}>Nueva fecha</Text>
         </Pressable> : <Pressable style={styles.programButton} onPress={()=>navigation.navigate("Season",{competition})}><Text style={styles.programText}>Ver cruces</Text></Pressable>}
       </View>
@@ -394,7 +394,7 @@ export default function ResultsEntryScreen({route, navigation}) {
       {notice ? <Text accessibilityLiveRegion="polite" style={styles.notice}>{notice}</Text> : null}
       {!loading && !error ? <View style={styles.toolsRow}>
         <Text style={styles.filterSummary}>{pendingCount === 1 ? "1 partido pendiente" : `${pendingCount} partidos pendientes`}</Text>
-        {league && round !== "TODAS" ? <Pressable accessibilityRole="button" onPress={() => { setNotice(""); setSchedule({ round }); }} style={styles.changeDay}>
+        {profile?.role==="admin" && league && round !== "TODAS" ? <Pressable accessibilityRole="button" onPress={() => { setNotice(""); setSchedule({ round }); }} style={styles.changeDay}>
           <Ionicons name="add-circle-outline" size={16} color={APP_COLORS.campo} /><Text style={styles.filterText}>Agregar partido</Text></Pressable> : null}
       </View> : null}
 

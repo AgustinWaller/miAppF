@@ -91,10 +91,37 @@ test("A y B completas, clasificación, correcciones, final neutral y Recopa de l
 test("Un empate en puntos requiere confirmación y se invalida al corregir",()=>{
   const games=[];
   for(let i=0;i<8;i+=2)games.push(played({season:YEAR,id:"m"+i,competition:"apertura",stage:"regular",divisionId:"A",localId:"t"+i,visitanteId:"t"+(i+1)},0,0));
+  const early=seasonPlan(config,teams,games).tables.aperturaA;
+  assert.equal(early.ready,false);
+  const forced={...config,seeds:{aperturaA:{order:early.rows.map(t=>t.teamId),signature:early.signature}}};
+  assert.deepEqual(seasonPlan(forced,teams,games).tables.aperturaA.top,[]);
+  for(let i=0;i<8;i++)for(let j=i+1;j<8;j++){
+    if(i%2===0 && j===i+1)continue;
+    games.push(played({season:YEAR,id:"m"+i+j,competition:"apertura",stage:"regular",divisionId:"A",localId:"t"+i,visitanteId:"t"+j},0,0));
+  }
   const table=seasonPlan(config,teams,games).tables.aperturaA;
+  assert.equal(table.ready,true);
   assert.ok(!table.confirmed);assert.deepEqual(table.top,[]);
   const cfg={...config,seeds:{aperturaA:{order:table.rows.map(t=>t.teamId).reverse(),signature:table.signature}}};
   assert.equal(seasonPlan(cfg,teams,games).tables.aperturaA.top[0],"t7");
   games[0].golesLocal=1;
   assert.ok(!seasonPlan(cfg,teams,games).tables.aperturaA.confirmed);
+});
+
+import {demoSeason,demoRound} from "../src/data/demoLeague.js";
+test("Demo de A y B aislada, con goles y votación solo al finalizar",()=>{
+  for (const d of ["A","B"]) {
+    const first=demoRound(d,{goals:[true,false,true]});
+    assert.equal(first.match.golesLocal,2);
+    assert.equal(first.match.golesVisitante,1);
+    assert.equal(first.polls.length,6);
+    const vote=first.match.localId+"-p0";
+    const closed=demoRound(d,{goals:[true],closed:true,vote});
+    assert.equal(closed.votesByPoll[closed.polls.at(-1).id].at(-1).jugadorId,vote);
+    assert.equal(demoRound(d,{}).match.golesLocal,0);
+  }
+  const {plan}=demoSeason();
+  assert.ok(plan.champions.recopa);
+  assert.ok(plan.champions.copa);
+  assert.ok(plan.slots.every(s=>s.match && !s.conflict));
 });

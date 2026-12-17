@@ -1,5 +1,6 @@
 import Constants from "expo-constants";
 import { getApps, initializeApp } from "firebase/app";
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "firebase/app-check";
 import { getAuth } from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
 import { getStorage } from "firebase/storage";
@@ -21,6 +22,11 @@ if (!firebaseConfig.projectId) {
 }
 
 const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
+
+const siteKey = process.env.EXPO_PUBLIC_APP_CHECK_SITE_KEY;
+if (siteKey && typeof window !== "undefined") {
+  initializeAppCheck(app, {provider:new ReCaptchaEnterpriseProvider(siteKey),isTokenAutoRefreshEnabled:true});
+}
 
 export const db = getFirestore(app);
 export const auth = getAuth(app);

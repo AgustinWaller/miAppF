@@ -9,6 +9,7 @@ import InstallAppButton from "../components/InstallAppButton";
 
 import {YEAR} from "../utils/season";
 const ITEMS = [
+  { title: "Modo demostración", subtitle: "Probá goles y votaciones con datos ficticios", route: "Demo", icon: "play-circle-outline" },
   { title: "Temporada "+YEAR, subtitle: "Competencias, series y programación", route: "Season", icon: "trophy-outline" },
   { title: "Noticias", subtitle: "Comunicados y novedades", route: "News", icon: "newspaper-outline" },
   { title: "Resumen", subtitle: "Estadísticas del torneo", route: "Extras", icon: "stats-chart-outline" },
@@ -54,7 +55,7 @@ export default function MoreScreen({ navigation }) {
         <View style={styles.adminSection}>
           <Text style={styles.sectionLabel}>HERRAMIENTAS DE CANCHA</Text>
           <MenuRow
-            item={{ title: "Partidos y goles", subtitle: "Programar fechas y cargar resultados", route: "ResultsEntry", icon: "calendar-outline" }}
+            item={{ title: "Partidos y goles", subtitle: isAdmin ? "Programar fechas y cargar resultados" : "Cargar resultados del club asignado", route: "ResultsEntry", icon: "calendar-outline" }}
             onPress={() => navigation.navigate("ResultsEntry")}
           />
           {isAdmin ? <MenuRow item={{ title: "Gestionar votaciones", subtitle: "Programar apertura y cierre", icon: "trophy-outline" }} onPress={() => navigation.navigate("PollManagement")} /> : null}

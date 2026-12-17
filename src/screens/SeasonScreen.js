@@ -86,16 +86,16 @@ function Table({table,title,admin,save,config,busy,limit}) {
 export default function SeasonScreen({navigation,route}) {
   const season = useSeason();
   const {config,teams,matches,plan,error} = season;
-  const [role,setRole] = useState(null);
+  const [account,setAccount] = useState(null);
   const [open,setOpen] = useState(route?.params?.competition || null);
   const [division,setDivision] = useState(route?.params?.division==="B"?"B":"A");
   const [schedule,setSchedule] = useState(null);
   const [busy,setBusy] = useState(false);
   const [message,setMessage] = useState("");
-  useEffect(()=>auth.currentUser && listenProfile(auth.currentUser.uid,p=>setRole(p?.role)),[]);
+  useEffect(()=>auth.currentUser && listenProfile(auth.currentUser.uid,p=>setAccount(p)),[]);
   if (error) return <Text style={s.note}>{error}</Text>;
   if (!plan) return <ActivityIndicator color={C.campo} style={{marginTop:40}}/>;
-  const admin = role==="admin", editor = admin || role==="corresponsal";
+  const admin = account?.role==="admin", editor = admin || account?.role==="corresponsal";
   const team = id=>teams.find(t=>t.id===id);
   const name = id=>team(id)?.name || "A definir";
   const selected = open ?? plan.current;
@@ -109,6 +109,7 @@ export default function SeasonScreen({navigation,route}) {
   const game = (slot) => {
     const m = slot.match;
     const data = m || slot;
+    const canScore = admin || (editor && [data.localId,data.visitanteId].includes(account?.assignedTeamId) && (!m?.hasResult || m.enJuego));
     const win = winner(m);
     return <View style={s.panel} key={slot.slot}>
       <Text style={s.kicker}>{slot.label}</Text>
@@ -122,9 +123,9 @@ export default function SeasonScreen({navigation,route}) {
       {m?.enJuego && <Text style={s.kicker}>En juego</Text>}
       {win && <Text style={s.strong}>{name(win)} {m.advantage && m.golesLocal===m.golesVisitante ? "clasifica" : "gana"}{resolution(m) ? " · "+resolution(m) : ""}</Text>}
       {admin && !m && <Button primary disabled={!!plan.conflicts.length} onPress={()=>setSchedule({proposed:slot})}>Programar cruce</Button>}
-      {editor && m && !m.hasResult && <Button onPress={()=>setSchedule({match:m})}>Cambiar programación</Button>}
-      {editor && m && <Button onPress={()=>tools(slot.competition,slot.divisionId)}>Partidos y goles</Button>}
-      {m && !editor && <Button onPress={()=>navigation.navigate("Main",{screen:"Matches",params:{section:"partidos",division:m.divisionId,competition:m.competition}})}>Ver partidos</Button>}
+      {admin && m && !m.hasResult && <Button onPress={()=>setSchedule({match:m})}>Cambiar programación</Button>}
+      {canScore && m && <Button onPress={()=>tools(slot.competition,slot.divisionId)}>Partidos y goles</Button>}
+      {m && !canScore && <Button onPress={()=>navigation.navigate("Main",{screen:"Matches",params:{section:"partidos",division:m.divisionId,competition:m.competition}})}>Ver partidos</Button>}
     </View>;
   };
   const details = c => {
@@ -142,7 +143,7 @@ export default function SeasonScreen({navigation,route}) {
       {c==="copa" && <CupSetup {...{season,admin,save,busy}}/>}
       {c==="copa" && SERIES.map(g=>table("copa"+g,"Serie "+g,2))}
       {LEAGUES.includes(c) && <>
-        {editor && <Button primary onPress={()=>tools(c,d)}>Programar fechas y cargar resultados</Button>}
+        {editor && <Button primary onPress={()=>tools(c,d)}>{admin ? "Programar fechas y cargar resultados" : "Partidos asignados"}</Button>}
         {!!regular.length && <Button onPress={()=>navigation.navigate("Main",{screen:"Matches",params:{section:"partidos",division:d,competition:c}})}>Ver partidos de la fase regular</Button>}
         {table(c+d,"Fase regular",4)}
       </>}

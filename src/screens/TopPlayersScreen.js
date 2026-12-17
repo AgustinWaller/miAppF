@@ -90,19 +90,19 @@ const docs = snap.docs
     return db - da; // más reciente primero
   });
 
-      const closed = docs.filter((v) => v.abierto !== true && (!v.cierra || (parseDate(v.cierra)?.getTime() ?? 0) <= Date.now()));
+      const closed = docs.filter((v) => !v.cancelada && v.abierto !== true && (!v.cierra || (parseDate(v.cierra)?.getTime() ?? 0) <= Date.now()));
 
       const votesPer = {};
       const recent = [];
 
       for (const v of closed) {
-        const vsnap = await getDocs(collection(db, 'votacion', String(v.id), 'votes'));
+        const vsnap = await getDocs(collection(db, 'votacion', String(v.id), 'totals'));
         const votos = vsnap.docs.map((x) => ({ id: x.id, ...x.data() }));
         if (!votos.length) continue;
         const count = votos.reduce((acc, it) => {
-          const key = it.jugadorId;
+          const key = it.id;
           if (!key) return acc;
-          acc[key] = (acc[key] || 0) + 1;
+          acc[key] = (acc[key] || 0) + it.count;
           return acc;
         }, {});
         const max = Math.max(...Object.values(count));

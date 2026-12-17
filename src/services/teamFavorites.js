@@ -1,10 +1,10 @@
-import {collection,doc,getDoc,getDocs,runTransaction,serverTimestamp} from "firebase/firestore";
+import {increment,doc,getDoc,runTransaction,serverTimestamp} from "firebase/firestore";
 import {db} from "./firebase";
 
 export async function getTeamFavorites(teams) {
   const rows=await Promise.all(teams.map(async team=>{
-    const snap=await getDocs(collection(db,"teamFavorites",team.id,"votes"));
-    return {teamId:team.id,count:snap.size};
+    const snap=await getDoc(doc(db,"teamFavorites",team.id));
+    return {teamId:team.id,count:snap.data()?.count || 0};
   }));
   return rows.sort((a,b)=>b.count-a.count);
 }
@@ -18,10 +18,12 @@ export async function setTeamFavorite({teamId,userId,divisionId,favorite}) {
   await runTransaction(db,async tx=>{
     const current=await tx.get(choice);
     if(favorite && current.exists() && current.data().teamId===teamId)return;
-    if(favorite && current.exists() && current.data().teamId!==teamId) {
+    if(!favorite && current.data()?.teamId!==teamId)return;
+    if(current.exists()) {
+      tx.set(doc(db,"teamFavorites",current.data().teamId),{count:increment(-1)},{merge:true});
       tx.delete(doc(db,"teamFavorites",current.data().teamId,"votes",userId));
     }
-    if(favorite){tx.set(choice,{teamId,divisionId});tx.set(vote,{userId,teamId,divisionId,createdAt:serverTimestamp()});}
-    else {if(current.exists()&&current.data().teamId===teamId)tx.delete(choice);tx.delete(vote);}
+    if(favorite){tx.set(doc(db,"teamFavorites",teamId),{count:increment(1)},{merge:true});tx.set(choice,{teamId,divisionId});tx.set(vote,{userId,teamId,divisionId,createdAt:serverTimestamp()});}
+    else tx.delete(choice);
   });
 }

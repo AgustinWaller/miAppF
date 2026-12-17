@@ -19,6 +19,7 @@ import { captureRef } from "react-native-view-shot";
 import { APP_COLORS } from "../theme/colors";
 import CommentThread from "../components/CommentThread";
 import { auth } from "../services/firebase";
+import { listenMatch } from "../services/matches";
 import { listenProfile } from "../services/profile";
 import { listenMatchComments, addMatchComment } from "../services/comments";
 import { safeImage, FALLBACK_TEAM } from "../utils/images";
@@ -35,8 +36,22 @@ const normalizeKey = (value) => {
 };
 
 export default function ScoreScreen({ route }) {
+  const initial = route?.params?.match;
+  const [live,setLive] = useState(null);
+  useEffect(() => {
+    if (!initial?.id) return;
+    const id = initial.id;
+    return listenMatch(id, match=>setLive({id,match}), ()=>setLive({id,error:true}));
+  }, [initial?.id]);
+  const current = live && live.id === initial?.id ? live : {match:initial};
+  if (!current.match) return <View style={styles.container}><Text style={styles.title}>
+    {current.error ? "No se pudo actualizar el marcador. Volvé a abrir el partido." : "Este partido ya no está disponible."}
+  </Text></View>;
+  return <MatchDetail route={route} key={current.match.id} match={current.match} />;
+}
+
+function MatchDetail({route, match}) {
   const division = route?.params?.division ?? "A";
-  const match = route?.params?.match;
   const jugadores = route?.params?.jugadores || [];
 
   const [user, setUser] = useState(() => auth.currentUser);
@@ -94,13 +109,6 @@ export default function ScoreScreen({ route }) {
     };
   }, [division]);
 
-  if (!match) {
-    return (
-      <View style={styles.container}>
-        <Text style={styles.title}>No se recibieron datos del partido.</Text>
-      </View>
-    );
-  }
 
   const teamsLookup = useMemo(() => {
     const map = new Map();

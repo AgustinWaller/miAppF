@@ -84,3 +84,12 @@ yarn-error.*
 *.tsbuildinfo
 
 # @end expo-cli
+
+/builds/
+/miAppF/
+*.dpapi
+*.keystore
+!android/app/debug.keystore
+*.pfx
+key.properties
+firebase-admin*.json

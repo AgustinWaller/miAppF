@@ -83,7 +83,7 @@ export function seedSignature(games) {
 }
 function ranking(key, games, teams, count, config, automatic) {
   const table = standings(games, teams);
-  const ready = games.length > 0 && games.every(finished) && teams.length >= count
+  const ready = automatic && games.length > 0 && games.every(finished) && teams.length >= count
     && table.every(row => row.pj > 0 && row.pj === table[0].pj);
   const signature = seedSignature(games);
   const saved = config.seeds?.[key];
@@ -91,7 +91,7 @@ function ranking(key, games, teams, count, config, automatic) {
     && new Set(saved.order).size === teams.length && saved.order.every((id,i) => table.find(r=>r.teamId===id)?.pts === table[i].pts);
   const tied = table.slice(0,count).some((r,i) => r.pts === table[i+1]?.pts);
   const rows = ordered ? saved.order.map(id => table.find(r => r.teamId === id)) : table;
-  const confirmed = ready && (ordered || (automatic && !tied));
+  const confirmed = ready && (ordered || !tied);
   return {key, rows, signature, ready, confirmed, tied, top: confirmed ? rows.slice(0,count).map(r=>r.teamId) : []};
 }
 
@@ -138,7 +138,9 @@ export function seasonPlan(config, teams, matches) {
       const group = regular.filter(m=>m.competition === comp);
       const key = comp+d;
       const pairs = new Set(group.map(m=>[m.localId,m.visitanteId].sort().join(":")));
-      const full = pairs.size === league.length*(league.length-1)/2;
+      const ids = new Set(league.map(t=>t.id));
+      const full = pairs.size === league.length*(league.length-1)/2 && group.length === pairs.size
+        && group.every(m => m.localId !== m.visitanteId && ids.has(m.localId) && ids.has(m.visitanteId));
       const table = tables[key] = ranking(key,group,league,4,config,full);
       const [one,two,three,four] = table.top;
       const play = make(comp,d);

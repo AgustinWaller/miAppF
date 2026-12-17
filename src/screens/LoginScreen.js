@@ -13,7 +13,7 @@ import {
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { auth } from "../services/firebase";
-import { signInWithEmailAndPassword, createUserWithEmailAndPassword } from "firebase/auth";
+import { sendEmailVerification,sendPasswordResetEmail,signOut,getMultiFactorResolver,TotpMultiFactorGenerator, signInWithEmailAndPassword, createUserWithEmailAndPassword } from "firebase/auth";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import InstallAppButton from "../components/InstallAppButton";
 
@@ -34,7 +34,65 @@ function loginError(error) {
   }
 }
 
-export default function LoginScreen() {
+export function VerifyScreen({navigation,onVerified}) {
+  const [busy,setBusy] = useState(false);
+  const [note,setNote] = useState("");
+  const [sent,setSent] = useState(0);
+  const run = async action => {
+    if (busy) return;
+    const user = auth.currentUser;
+    if (!user) return;
+    setBusy(true);
+    try {
+      if (action==="send") {
+        if (Date.now()-sent<60000) return setNote("Esperá un minuto para solicitar otro correo.");
+        auth.languageCode="es";
+        await sendEmailVerification(user);
+        setSent(Date.now());
+        setNote("Correo enviado. Revisá también la carpeta de spam.");
+      } else if (action==="verify") {
+        await user.reload();
+        if (!user.emailVerified) return setNote("Todavía falta abrir el enlace que llegó a tu correo.");
+        await user.getIdToken(true);
+        if (auth.currentUser?.uid===user.uid) onVerified();
+      } else await signOut(auth);
+    } catch { setNote("No se pudo completar. Revisá tu conexión y volvé a intentar en unos minutos."); }
+    finally { setBusy(false); }
+  };
+  return <LinearGradient colors={["#102f70","#4080cd"]} style={styles.background}>
+    <ScrollView contentContainerStyle={styles.layout}>
+      <View style={styles.container}>
+        <Text style={styles.title}>Verificá tu correo</Text>
+        <Text style={styles.rememberText}>Pedí el enlace para {auth.currentUser?.email}. Abrilo y volvé acá para activar la cuenta.</Text>
+        {!!note && <Text accessibilityLiveRegion="polite" style={styles.notice}>{note}</Text>}
+        <TouchableOpacity style={styles.button} disabled={busy} onPress={()=>run("send")}><Text style={styles.buttonText}>Enviar enlace</Text></TouchableOpacity>
+        <TouchableOpacity disabled={busy} onPress={()=>run("verify")}><Text style={styles.toggle}>Ya verifiqué mi correo</Text></TouchableOpacity>
+        <TouchableOpacity onPress={()=>navigation.navigate("Demo")}><Text style={styles.toggle}>Probar la demo</Text></TouchableOpacity>
+        <TouchableOpacity disabled={busy} onPress={()=>run("exit")}><Text style={styles.toggle}>Cerrar sesión</Text></TouchableOpacity>
+      </View>
+    </ScrollView>
+  </LinearGradient>;
+}
+
+export default function LoginScreen({navigation}) {
+  const [note,setNote]=useState("");
+  const [resolver,setResolver]=useState(null);
+  const [code,setCode]=useState("");
+  const [lastReset,setLastReset]=useState(0);
+  const reset = async () => {
+    if (loading) return;
+    setErrorMsg("");setNote("");
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) return setErrorMsg("Escribí primero tu correo en el campo Email.");
+    if (Date.now()-lastReset<60000) return setNote("Esperá un minuto para volver a solicitar el enlace.");
+    setLoading(true);
+    try {
+      auth.languageCode="es";
+      await sendPasswordResetEmail(auth,email.trim());
+      setLastReset(Date.now());
+      setNote("Si el correo está registrado, recibirás un enlace para cambiar la contraseña. Revisá también el spam.");
+    } catch { setErrorMsg("No pudimos solicitar el enlace. Revisá el correo e intentá en unos minutos."); }
+    finally { setLoading(false); }
+  };
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [registerMode, setRegisterMode] = useState(false);
@@ -62,7 +120,12 @@ export default function LoginScreen() {
     setErrorMsg("");
 
     try {
-      if (registerMode) {
+      setNote("");
+      if (resolver) {
+        const factor=resolver.hints.find(h=>h.factorId==="totp");
+        await resolver.resolveSignIn(TotpMultiFactorGenerator.assertionForSignIn(factor.uid,code));
+      } else if (registerMode) {
+        if(password.length<10) return setErrorMsg("Usá al menos 10 caracteres para crear tu contraseña.");
         await createUserWithEmailAndPassword(auth, email.trim(), password);
       } else {
         await signInWithEmailAndPassword(auth, email.trim(), password);
@@ -74,7 +137,11 @@ export default function LoginScreen() {
         await AsyncStorage.removeItem(REMEMBERED_EMAIL_KEY);
       }
     } catch (err) {
-      setErrorMsg(loginError(err));
+      if (err?.code==="auth/multi-factor-auth-required") {
+        const next=getMultiFactorResolver(auth,err);
+        if (next.hints.some(h=>h.factorId==="totp")) setResolver(next);
+        else setErrorMsg("Tu método de verificación no está disponible en esta versión.");
+      } else setErrorMsg(resolver ? "El código no es válido o venció. Intentá de nuevo." : loginError(err));
     } finally {
       setLoading(false);
     }
@@ -98,6 +165,8 @@ export default function LoginScreen() {
 
           {errorMsg ? <Text style={styles.error}>{errorMsg}</Text> : null}
 
+          {!!note && <Text accessibilityLiveRegion="polite" style={styles.notice}>{note}</Text>}
+          {resolver ? <TextInput value={code} onChangeText={setCode} style={styles.input} placeholder="Código del autenticador" maxLength={6} keyboardType="number-pad"/> : <>
           <TextInput
             placeholder="Email"
             placeholderTextColor={APP_COLORS.textoSecundario}
@@ -126,23 +195,28 @@ export default function LoginScreen() {
             />
           </View>
 
+          </>}
           <TouchableOpacity style={styles.button} onPress={handleSubmit} disabled={loading}>
             {loading ? (
               <ActivityIndicator color="#fff" />
             ) : (
               <Text style={styles.buttonText}>
-                {registerMode ? "Registrarse" : "Ingresar"}
+                {resolver ? "Confirmar código" : registerMode ? "Registrarse" : "Ingresar"}
               </Text>
             )}
           </TouchableOpacity>
 
-          <TouchableOpacity onPress={() => setRegisterMode(!registerMode)}>
+          {resolver ? <TouchableOpacity onPress={()=>{setResolver(null);setCode("");setErrorMsg("");}}><Text style={styles.toggle}>Cancelar</Text></TouchableOpacity> : <>
+          {!registerMode && <TouchableOpacity disabled={loading} onPress={reset}><Text style={styles.toggle}>Olvidé mi contraseña</Text></TouchableOpacity>}
+          <TouchableOpacity onPress={() => {setRegisterMode(!registerMode);setErrorMsg("");setNote("");}}>
             <Text style={styles.toggle}>
               {registerMode
                 ? "¿Ya tenés cuenta? Iniciar sesión"
                 : "¿No tenés cuenta? Crear una"}
             </Text>
           </TouchableOpacity>
+          </>}
+          <TouchableOpacity accessibilityRole="button" style={styles.demo} onPress={()=>navigation.navigate("Demo")}><Text style={{color:"#164285",fontWeight:"800"}}>Probar demo sin cuenta</Text></TouchableOpacity>
           <InstallAppButton compact />
         </View>
       </ScrollView>
@@ -218,6 +292,8 @@ const styles = StyleSheet.create({
     color: APP_COLORS.texto,
     fontWeight: "600",
   },
+  demo:{backgroundColor:"#E2EFFF",padding:13,alignItems:"center",marginTop:18,borderRadius:12},
+  notice:{color:"#154982",marginBottom:10,marginTop:8,lineHeight:19},
   error: {
     color: "#A32F2F",
     marginBottom: 10,

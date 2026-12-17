@@ -1,3 +1,4 @@
+import { LinearGradient } from "expo-linear-gradient";
 import {useSeason} from "../services/season";
 import {YEAR, NAMES, matchLabel, matchSchedule, resolution, ORDER} from "../utils/season";
 import { listenFeaturedPoll, listenMyVote } from "../services/votacion";
@@ -121,6 +122,11 @@ export default function HomeScreen({ navigation }) {
   const pendingMatches = sortedMatches.filter((match) => !match.hasResult);
   const nextMatch = pendingMatches.find(m=>Date.parse(m.dateIso+"T"+m.time+":00-03:00")>=Date.now()) || pendingMatches[0];
   const leadNews = news[0];
+  const featured = matches.find(m=>m.competition===current && m.enJuego)
+    || pendingMatches.find(m=>m.competition===current)
+    || plan?.slots.find(s=>s.competition===current && !s.match && (s.divisionId==="AB" || s.divisionId===division))
+    || completedMatches.find(m=>m.competition===current);
+  const kickoff = current==="supercopa" && !featured?.hasResult;
   const teamName = (id, fallback) => teamsById.get(id)?.name || fallback || id || "Equipo";
   const openMatchDetail = (match) => navigation.navigate("ScoreDetail", { division:match.divisionId, match, jugadores: players });
 
@@ -144,6 +150,10 @@ export default function HomeScreen({ navigation }) {
   };
 
   return (
+    <LinearGradient colors={["#AFD5FF","#DBEBFF","#F3F8FF"]} style={{flex:1}}>
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      {[0,1,2,3].map(i=><View key={i} style={{position:"absolute",width:i%2?12:65,height:"210%",top:"-55%",left:(i*27+6)+"%",transform:[{rotate:"34deg"}],backgroundColor:"rgba(255,255,255,0.16)"}}/>)}
+    </View>
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <View style={styles.pageHeading}>
         <View style={styles.leagueCrestWrap}>
@@ -151,21 +161,32 @@ export default function HomeScreen({ navigation }) {
         </View>
         <View style={styles.headingCopy}>
           <Text style={styles.leagueName}>Liga de Fútbol de Colonia</Text>
-          <Text accessibilityRole="header" style={styles.pageTitle}>Resultados</Text>
+          <Text accessibilityRole="header" style={[styles.pageTitle,{fontSize:20}]}>Temporada {YEAR}</Text>
         </View>
         <Pressable onPress={load} style={styles.refreshIcon} accessibilityRole="button" accessibilityLabel="Actualizar resultados">
           <Ionicons name="refresh-outline" size={20} color={APP_COLORS.blanco} />
         </Pressable>
       </View>
 
-      <Pressable style={[styles.shortcutCard, {marginVertical:12}]} accessibilityRole="button" onPress={()=>navigation.navigate("Season",{division})}>
-        <Ionicons name="trophy-outline" size={24} color={APP_COLORS.campo}/>
-        <View style={{flex:1}}>
-          <Text style={styles.shortcutTitle}>Temporada {YEAR} · {NAMES[current]}</Text>
-          <Text style={styles.shortcutSubtitle}>{seasonError || (plan?.status[current]==="Pendiente" && current==="supercopa"
-            ? (seasonTeams.find(t=>t.id===plan.slots[0]?.localId)?.name || "A definir")+" vs. "+(seasonTeams.find(t=>t.id===plan.slots[0]?.visitanteId)?.name || "A definir")+" · Día a confirmar"
-            : (plan?.status[current] || "Cargando…")+" · Ver competencias y cruces")}</Text>
-        </View><Ionicons name="chevron-forward" size={20} color={APP_COLORS.campo}/>
+      <Pressable accessibilityRole="button" onPress={()=>navigation.navigate("Season",{division,competition:current})}>
+        <LinearGradient start={{x:0,y:0}} end={{x:1,y:1}} colors={["#102D69","#18499C","#2676CD"]} style={styles.hero}>
+          {[0,1].map(i=><View key={i} style={{position:"absolute",right:i?8:108,top:-100,width:i?70:27,height:480,transform:[{rotate:"34deg"}],backgroundColor:"#ffffff0c"}}/>)}
+          <Text style={styles.kicker}>{featured?.enJuego ? "EN JUEGO" : kickoff ? "INICIO DE TEMPORADA" : (plan?.status[current] || "Temporada").toUpperCase()}</Text>
+          <Text style={styles.heroTitle}>{NAMES[current]}</Text>
+          {featured && <View style={styles.faceoff}>
+            {[featured.localId,featured.visitanteId].map((id,index)=><React.Fragment key={id}>
+              {index===1 && <Text style={styles.vs}>{featured.hasResult ? featured.golesLocal+" – "+featured.golesVisitante : "VS"}</Text>}
+              <View style={{flex:1,alignItems:"center",gap:9}}>
+                <View style={styles.crestCircle}><Image source={safeImage(teamsById.get(id)?.logoUrl,FALLBACK_TEAM)} resizeMode="contain" style={{width:45,height:45}}/></View>
+                <Text style={styles.club}>{teamName(id)}</Text>
+              </View>
+            </React.Fragment>)}
+          </View>}
+          <View style={styles.heroBottom}>
+            <Text style={{color:"#EEF6FF",flex:1,fontSize:13,lineHeight:18}}>{seasonError || (featured?.dateIso ? matchSchedule(featured) : featured ? "Fecha y cancha a confirmar" : "Competencias y cruces")}</Text>
+            <Text style={{fontSize:13,color:"white",fontWeight:"800"}}>Ver torneo  ›</Text>
+          </View>
+        </LinearGradient>
       </Pressable>
       <View style={styles.divisionRow}>
         {["A", "B"].map((item) => (
@@ -179,13 +200,11 @@ export default function HomeScreen({ navigation }) {
         <Pressable onPress={load} style={styles.emptyCard}><Text style={styles.emptyText}>{error} Tocá para volver a intentar.</Text></Pressable>
       ) : (
         <>
-          <View style={styles.sectionHeader}>
+          {recentResults.length>0 && <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>{latestRound != null ? recentLabel : "Resultados recientes"}</Text>
             <Pressable onPress={() => navigation.navigate("Matches", { division:completedMatches[0]?.divisionId || division, competition:completedMatches[0]?.competition || "all", section:"partidos" })}><Text style={styles.link}>Todas las fechas</Text></Pressable>
-          </View>
-          {recentResults.length ? visibleResults.map((item) => <ResultRow key={item.id} item={item} />) : (
-            <View style={styles.emptyCard}><Text style={styles.emptyText}>Todavía no hay resultados cargados para esta división.</Text></View>
-          )}
+          </View>}
+          {visibleResults.map((item) => <ResultRow key={item.id} item={item} />)}
 
           {recentResults.length > 2 && (
             <Pressable accessibilityRole="button" accessibilityState={{ expanded }}
@@ -209,12 +228,12 @@ export default function HomeScreen({ navigation }) {
           </Pressable>
           {!favorites.length && <Pressable style={[styles.shortcutCard, { marginTop: 9 }]} onPress={() => navigation.navigate("FavoriteTeam")} accessibilityRole="button"><Ionicons name="star-outline" size={23} color={APP_COLORS.campo} /><View style={{ flex: 1 }}><Text style={styles.shortcutTitle}>Elegí tu equipo favorito</Text><Text style={styles.shortcutSubtitle}>Sumá tu estrella a la hinchada</Text></View><Ionicons name="chevron-forward" size={20} color={APP_COLORS.textoSecundario} /></Pressable>}
 
-          <View style={[styles.sectionHeader, { marginTop: 22 }]}>
+          {nextMatch && nextMatch.id!==featured?.id && <><View style={[styles.sectionHeader, { marginTop: 22 }]}>
             <Text style={styles.sectionTitle}>Próximos partidos</Text>
             <Pressable onPress={() => navigation.navigate("Matches", { division:nextMatch?.divisionId || division, competition:nextMatch?.competition || "all", section:"partidos" })}><Text style={styles.link}>Ver calendario</Text></Pressable>
           </View>
           <MatchFeature item={nextMatch} label="PRÓXIMO PARTIDO" />
-          {!nextMatch ? <View style={styles.emptyCard}><Text style={styles.emptyText}>No hay partidos pendientes cargados.</Text></View> : null}
+          </>}
 
           <View style={[styles.sectionHeader, { marginTop: 22 }]}>
             <Text style={styles.sectionTitle}>Posiciones</Text>
@@ -226,11 +245,10 @@ export default function HomeScreen({ navigation }) {
             <Ionicons name="chevron-forward" size={20} color={APP_COLORS.textoSecundario} />
           </Pressable>
 
-          <View style={[styles.sectionHeader, { marginTop: 22 }]}>
+          {leadNews && <><View style={[styles.sectionHeader, { marginTop: 22 }]}>
             <Text style={styles.sectionTitle}>Noticias</Text>
             <Pressable onPress={() => navigation.navigate("News")}><Text style={styles.link}>Ver todas</Text></Pressable>
           </View>
-          {leadNews ? (
             <Pressable style={styles.newsCard} onPress={() => navigation.navigate("NewsDetail", { news: leadNews })}>
               {leadNews.imageUrl ? <Image source={{ uri: leadNews.imageUrl }} style={styles.newsImage} /> : <View style={[styles.newsImage, styles.newsPlaceholder]}><Ionicons name="newspaper-outline" size={34} color={APP_COLORS.campo} /></View>}
               <View style={styles.newsBody}>
@@ -239,10 +257,11 @@ export default function HomeScreen({ navigation }) {
                 {leadNews.body ? <Text style={styles.newsSnippet} numberOfLines={2}>{leadNews.body}</Text> : null}
               </View>
             </Pressable>
-          ) : <View style={styles.emptyCard}><Text style={styles.emptyText}>Todavía no hay noticias para esta división.</Text></View>}
+          </>}
         </>
       )}
     </ScrollView>
+    </LinearGradient>
   );
 }
 
@@ -251,7 +270,15 @@ const styles = StyleSheet.create({
   voteRankingTitle: { color: "#fff", fontWeight: "800", fontSize: 16 },
   voteRankingSubtitle: { color: APP_COLORS.textoClaro, fontSize: 12, marginTop: 5 },
   voteRankingHeading: { color: "#fff", fontWeight: "800", fontSize: 14, marginTop: 16 },
-  container: { flex: 1, backgroundColor: APP_COLORS.fondo },
+  container: { flex: 1, backgroundColor: "transparent" },
+  hero:{padding:18,borderRadius:21,marginBottom:16,overflow:"hidden"},
+  kicker:{color:"#BEDCFF",fontSize:11,fontWeight:"900",letterSpacing:1.4},
+  heroTitle:{fontSize:23,fontWeight:"900",color:"white",marginTop:4},
+  faceoff:{flexDirection:"row",alignItems:"center",marginVertical:19},
+  crestCircle:{height:62,width:62,backgroundColor:"white",borderRadius:40,alignItems:"center",justifyContent:"center"},
+  vs:{fontWeight:"900",fontSize:19,color:"#C9E6FF",paddingBottom:20},
+  club:{color:"white",fontWeight:"800",fontSize:15,textAlign:"center"},
+  heroBottom:{flexDirection:"row",gap:12,alignItems:"center",borderTopWidth:1,borderTopColor:"#ffffff44",paddingTop:13},
   content: { padding: 16, paddingBottom: 32, maxWidth: 820, width: "100%", alignSelf: "center" },
   pageHeading: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 15, padding: 14, borderRadius: 18, borderWidth: 1, borderColor: APP_COLORS.borde, backgroundColor: APP_COLORS.blanco },
   leagueCrestWrap: { width: 55, height: 60, borderRadius: 12, backgroundColor: APP_COLORS.suave, alignItems: "center", justifyContent: "center" },

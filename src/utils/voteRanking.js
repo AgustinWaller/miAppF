@@ -12,7 +12,7 @@ export function pollRoundLabel(poll) {
 export function pollWinners(polls, votesByPoll, players, teams = []) {
   return (polls || []).filter(poll => phase(poll) === "cerrada").map(poll => {
     const counts = {};
-    for (const vote of votesByPoll?.[poll.id] || []) if (vote.jugadorId) counts[vote.jugadorId] = (counts[vote.jugadorId] || 0) + 1;
+    for (const vote of votesByPoll?.[poll.id] || []) if (vote.jugadorId) counts[vote.jugadorId] = (counts[vote.jugadorId] || 0) + (vote.count ?? 1);
     const maximum = Math.max(0, ...Object.values(counts));
     const winners = Object.entries(counts).filter(([, count]) => count === maximum).map(([id, votos]) => {
       const player = players.find(p => String(p.id) === id);
@@ -26,7 +26,7 @@ export function pollWinners(polls, votesByPoll, players, teams = []) {
 
 export function currentVoteRanking(players, votes, teams = []) {
   const counts = {};
-  for (const vote of votes || []) if (vote.jugadorId) counts[vote.jugadorId] = (counts[vote.jugadorId] || 0) + 1;
+  for (const vote of votes || []) if (vote.jugadorId) counts[vote.jugadorId] = (counts[vote.jugadorId] || 0) + (vote.count ?? 1);
   const teamNames = new Map(teams.map(team => [team.id, team.name || team.nombre]));
   return players.filter(player => counts[player.id]).map(player => ({
     ...player, teamName: player.teamName || teamNames.get(player.teamId) || player.teamId || "Equipo", votos: counts[player.id],

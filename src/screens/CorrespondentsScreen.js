@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { auth } from "../services/firebase";
+import { getTeamsByDivision } from "../services/teams";
 import { fetchProfile, listProfiles, setProfileRole } from "../services/profile";
 import { APP_COLORS } from "../theme/colors";
 
@@ -9,6 +10,8 @@ const roleName = (role) => role === "admin" ? "Administrador" : role === "corres
 
 export default function CorrespondentsScreen() {
   const [profile, setProfile] = useState(null);
+  const [teams,setTeams] = useState([]);
+  const [selecting,setSelecting] = useState(null);
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [updatingUid, setUpdatingUid] = useState(null);
@@ -20,6 +23,7 @@ export default function CorrespondentsScreen() {
     try {
       const current = await fetchProfile(auth.currentUser?.uid);
       setProfile(current);
+      if (current?.role === "admin") setTeams(await getTeamsByDivision("AB"));
       setUsers(current?.role === "admin" ? await listProfiles() : []);
     } catch (error) {
       setMessage(error?.code === "permission-denied"
@@ -32,12 +36,13 @@ export default function CorrespondentsScreen() {
 
   useEffect(() => { load(); }, [load]);
 
-  const changeRole = async (user, nextRole) => {
+  const changeRole = async (user, nextRole, assignedTeamId=null) => {
     setUpdatingUid(user.id);
     setMessage("");
     try {
-      await setProfileRole(user.id, nextRole);
-      setUsers((previous) => previous.map((item) => item.id === user.id ? { ...item, role: nextRole } : item));
+      await setProfileRole(user.id, nextRole, assignedTeamId);
+      setSelecting(null);
+      setUsers((previous) => previous.map((item) => item.id === user.id ? { ...item, role: nextRole, assignedTeamId } : item));
     } catch (error) {
       setMessage(error?.code === "permission-denied"
         ? "Firebase rechazó el cambio. Falta habilitar el permiso de administrador para asignar corresponsales."
@@ -63,24 +68,33 @@ export default function CorrespondentsScreen() {
         const isSelf = user.id === auth.currentUser?.uid;
         const isWorking = updatingUid === user.id;
         return (
-          <View key={user.id} style={styles.userCard}>
+          <View key={user.id}><View style={styles.userCard}>
             <View style={styles.userIcon}><Ionicons name={user.role === "corresponsal" ? "clipboard-outline" : "person-outline"} size={20} color={APP_COLORS.campo} /></View>
             <View style={styles.userInfo}>
               <Text style={styles.userName} numberOfLines={1}>{user.displayName || "Sin nombre"}{isSelf ? " (vos)" : ""}</Text>
               <Text style={styles.userEmail} numberOfLines={1}>{user.email || "Correo no guardado"}</Text>
-              <Text style={styles.roleText}>Acceso: {roleName(user.role)}</Text>
+              <Text style={styles.roleText}>Acceso: {roleName(user.role)} {teams.find(t=>t.id===user.assignedTeamId)?.name || ""}</Text>
             </View>
             {user.role === "admin" ? <View style={styles.adminTag}><Text style={styles.adminTagText}>ADMIN</Text></View> : isWorking ? <ActivityIndicator color={APP_COLORS.campo} /> : (
               <Pressable
                 style={[styles.roleButton, user.role === "corresponsal" && styles.removeButton]}
                 disabled={isSelf}
-                onPress={() => changeRole(user, user.role === "corresponsal" ? "usuario" : "corresponsal")}
+                onPress={() => setSelecting(selecting===user.id ? null : user.id)}
               >
                 <Text style={[styles.roleButtonText, user.role === "corresponsal" && styles.removeButtonText]}>
-                  {isSelf ? "Tu cuenta" : user.role === "corresponsal" ? "Quitar acceso" : "Habilitar"}
+                  {isSelf ? "Tu cuenta" : selecting===user.id ? "Cancelar" : user.role === "corresponsal" ? "Editar" : "Asignar club"}
                 </Text>
               </Pressable>
             )}
+          </View>
+            {selecting===user.id && <View style={{flexDirection:"row",flexWrap:"wrap",gap:8,marginBottom:16}}>
+              {teams.map(team=><Pressable key={team.id} style={styles.roleButton} disabled={isWorking} onPress={()=>changeRole(user,"corresponsal",team.id)}>
+                <Text style={styles.roleButtonText}>{team.name}</Text>
+              </Pressable>)}
+              {user.role==="corresponsal" && <Pressable disabled={isWorking} style={[styles.roleButton,styles.removeButton]} onPress={()=>changeRole(user,"usuario")}>
+                <Text style={[styles.roleButtonText,styles.removeButtonText]}>Quitar acceso</Text>
+              </Pressable>}
+            </View>}
           </View>
         );
       }) : <View style={styles.empty}><Text style={styles.emptyText}>Todavía no hay perfiles para mostrar. Pedile a cada corresponsal que inicie sesión y guarde su nombre desde “Mi perfil”.</Text></View>}

@@ -1,5 +1,5 @@
 import {
-  addDoc,
+  doc, writeBatch, limit,
   collection,
   onSnapshot,
   orderBy,
@@ -14,7 +14,7 @@ function listenComments(root, targetId, cb, onError) {
   if (!targetId) return () => {};
   const q = query(
     collection(db, root, String(targetId), "messages"),
-    orderBy("createdAt", "desc")
+    orderBy("createdAt", "desc"), limit(100)
   );
   return onSnapshot(
     q,
@@ -26,7 +26,7 @@ function listenComments(root, targetId, cb, onError) {
   );
 }
 
-async function addComment(root, targetId, { text, userId, displayName, email, photoUrl, division }) {
+async function addComment(root, targetId, { text, userId, displayName, photoUrl, division }) {
   const body = String(text || "").trim();
   if (!targetId || !body || !userId) {
     throw new Error("Iniciá sesión y escribí un comentario para continuar.");
@@ -35,15 +35,18 @@ async function addComment(root, targetId, { text, userId, displayName, email, ph
     throw new Error(`El comentario puede tener hasta ${MAX_COMMENT_LENGTH} caracteres.`);
   }
   const ref = collection(db, root, String(targetId), "messages");
-  await addDoc(ref, {
+  const message = doc(ref);
+  const batch = writeBatch(db);
+  batch.set(doc(db,"commentLimits",userId),{root,targetId:String(targetId),message:message.id,at:serverTimestamp()});
+  batch.set(message, {
     body,
     userId,
-    displayName: displayName || "Hincha",
-    ...(email ? { email } : {}),
+    displayName: displayName && !displayName.includes("@") ? displayName.slice(0,80) : "Hincha",
     photoUrl: photoUrl || "",
     divisionId: division || "",
     createdAt: serverTimestamp(),
   });
+  await batch.commit();
 }
 
 export function listenMatchComments(matchId, cb, onError) {

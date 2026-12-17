@@ -5,7 +5,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { APP_COLORS } from "../theme/colors";
 import { getPlayersByDivision } from "../services/players";
 import { getTeamsByDivision } from "../services/teams";
-import { listenFeaturedPoll, listenVotesForVotacion, voteForPlayer } from "../services/votacion";
+import { listenBallot, listenFeaturedPoll, listenVotesForVotacion, voteForPlayer } from "../services/votacion";
 import { auth } from "../services/firebase";
 import { useVoteHistory } from "../services/useVoteHistory";
 import VoteRankingTable from "../components/VoteRankingTable";
@@ -136,11 +136,17 @@ export default function BestPlayerScreen({ route, navigation }) {
     }
   }, []);
 
-  const myVote = userId && votes?.find(v => v.id === userId || v.usuarioId === userId || v.userId === userId);
+  const [ballot,setBallot] = useState(null);
+  useEffect(()=>{
+    if (!pollId || !userId) return;
+    return listenBallot(pollId,userId,value=>setBallot({pollId,userId,value}),setPollError);
+  },[pollId,userId,retry]);
+  const ballotReady = !!ballot && ballot.pollId===pollId && ballot.userId===userId;
+  const myVote = ballotReady && ballot.value;
 
   const votosPorJugador = useMemo(() => {
     const acc = {};
-    (votes || []).forEach((v) => { acc[v.jugadorId] = (acc[v.jugadorId] || 0) + 1; });
+    (votes || []).forEach((v) => { acc[v.jugadorId] = (acc[v.jugadorId] || 0) + v.count; });
     return acc;
   }, [votes]);
 
@@ -155,7 +161,7 @@ export default function BestPlayerScreen({ route, navigation }) {
   }, [players, selectedTeam]);
 
   const onVote = async (jugadorId) => {
-    if (!pollId || !canVote || myVote || !votes || submitting) return;
+    if (!pollId || !canVote || myVote || !ballotReady || !votes || submitting) return;
     setFeedback(null);
     try {
       setSubmitting(jugadorId);
@@ -191,7 +197,7 @@ export default function BestPlayerScreen({ route, navigation }) {
   }
 
   const selected = teams.find(team => team.id === selectedTeam);
-  const totalVotes = votes?.length || 0;
+  const totalVotes = votes?.reduce((sum,row)=>sum+row.count,0) || 0;
   const statusMessage = pollId && feedback?.pollId === pollId ? feedback : null;
   const choosing = mode === "vote" && canVote && !myVote;
   const showCurrentResults = mode === "round" || mode === "vote";
@@ -270,7 +276,7 @@ export default function BestPlayerScreen({ route, navigation }) {
               </View>
               {votacion && (myVote ? myVote.jugadorId === item.id && <Text style={styles.myVote}>✓ Tu voto</Text> : canVote ? (
                 <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Votar por ${item.name}`}
-                  style={styles.voteBtn} disabled={!!submitting || !votes} onPress={() => onVote(item.id)}>
+                  style={styles.voteBtn} disabled={!!submitting || !ballotReady || !votes} onPress={() => onVote(item.id)}>
                   <Text style={styles.voteText}>{submitting === item.id ? "Enviando…" : "Votar"}</Text>
                 </TouchableOpacity>
               ) : null)}

@@ -7,7 +7,7 @@ export default class RootErrorBoundary extends React.Component {
     this.state = { error: null, info: null };
   }
   componentDidCatch(error, info) {
-    console.error('RootErrorBoundary caught:', error, info?.componentStack);
+    if (__DEV__) console.error('RootErrorBoundary caught:', error, info?.componentStack);
     this.setState({ error, info });
   }
   render() {
@@ -16,8 +16,8 @@ export default class RootErrorBoundary extends React.Component {
     return (
       <ScrollView contentContainerStyle={styles.container}>
         <Text style={styles.title}>Se produjo un error</Text>
-        <Text style={styles.msg}>{String(error?.message || error)}</Text>
-        {!!info?.componentStack && (
+        <Text style={styles.msg}>{__DEV__ ? String(error?.message || error) : "Volvé a abrir la aplicación. Si el problema continúa, avisale a la liga."}</Text>
+        {__DEV__ && !!info?.componentStack && (
           <Text style={styles.stack}>{info.componentStack}</Text>
         )}
       </ScrollView>

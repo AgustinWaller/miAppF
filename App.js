@@ -27,7 +27,8 @@ import TeamDetailScreen from "./src/screens/TeamDetailScreen";
 import PlayerDetailScreen from "./src/screens/PlayerDetailScreen";
 import PlayerEntryScreen from "./src/screens/PlayerEntryScreen";
 import ScoreScreen from "./src/screens/ScoreScreen";
-import LoginScreen from "./src/screens/LoginScreen";
+import DemoLeagueScreen from "./src/screens/DemoLeagueScreen";
+import LoginScreen, { VerifyScreen } from "./src/screens/LoginScreen";
 import LogoutScreen from "./src/screens/LogoutScreen";
 import NewsDetailScreen from "./src/screens/NewsDetailScreen";
 import SeasonScreen from "./src/screens/SeasonScreen";
@@ -100,12 +101,14 @@ function MainTabs() {
 export default function App() {
   const [iconsLoaded, iconsError] = useFonts(Ionicons.font);
   const [user, setUser] = useState(null);
+  const [verified,setVerified] = useState(false);
   const [loadingAuth, setLoadingAuth] = useState(true);
 
   // === Listener de autenticación ===
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (usr) => {
       setUser(usr);
+      setVerified(!!usr?.emailVerified);
       setLoadingAuth(false);
     });
 
@@ -249,6 +252,10 @@ export default function App() {
             >
               {loadingAuth ? (
                 <Stack.Screen name="Loading" component={() => null} options={{ headerShown: false }} />
+              ) : user && !verified ? (
+                <Stack.Screen name="Verify" options={{headerShown:false}}>
+                  {props=><VerifyScreen {...props} onVerified={()=>setVerified(true)} />}
+                </Stack.Screen>
               ) : user ? (
                 <>
                   <Stack.Screen name="Main" component={MainTabs} options={{ headerShown: false }} />
@@ -273,6 +280,7 @@ export default function App() {
               ) : (
                 <Stack.Screen name="Login" component={LoginScreen} options={{ headerShown: false }} />
               )}
+              <Stack.Screen name="Demo" component={DemoLeagueScreen} options={{ title:"Demostración" }} />
             </Stack.Navigator>
           </NavigationContainer>
         </RootErrorBoundary>

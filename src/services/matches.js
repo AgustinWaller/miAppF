@@ -8,7 +8,7 @@ import {
   onSnapshot,
   runTransaction,
 } from "firebase/firestore";
-import { YEAR, tieBreak, isRegular } from "../utils/season";
+import { finished, YEAR, tieBreak, isRegular } from "../utils/season";
 import { scheduleFields, prepareFixtures } from "../utils/fixture";
 
 export function normalizeMatch(raw, id) {
@@ -119,6 +119,10 @@ export async function updateMatchResult(
       error.latestMatch = current;
       throw error;
     }
+    if (enJuego && finished(current) && isRegular(current)) {
+      const calendar = await transaction.get(roundCalendar(current));
+      if (calendar.data()?.pollId) throw new Error("La fecha ya tiene votación. No se puede volver a poner en juego.");
+    }
     transaction.update(ref, {
       golesLocal: home, golesVisitante: away, eventos, resultadoCargado: true, enJuego,
       ...tieBreak(current, home, away, enJuego, extraTime, penalties),
@@ -126,6 +130,16 @@ export async function updateMatchResult(
       resultUpdatedByName: user.displayName || "Corresponsal",
     });
   });
+}
+
+function roundCalendar(m) {
+  return doc(db, "fixtureCalendars", [m.season,m.competition,m.divisionId,m.fechaNumero].join(":"));
+}
+
+export function listenMatch(id, onChange, onError) {
+  return onSnapshot(doc(db,"matches",id), snap => {
+    onChange(snap.exists() && !snap.data().deleted ? normalizeMatch(snap.data(),snap.id) : null);
+  }, onError);
 }
 
 const seasonMatches = () => query(collection(db, "matches"),where("season","==",YEAR));
@@ -153,6 +167,7 @@ export async function createRoundMatches(draft, user) {
     const refs = fixtures.map(item => doc(db, "matches", item.id));
     const [calendar, ...existing] = await Promise.all([transaction.get(calendarRef), ...refs.map(ref => transaction.get(ref))]);
     if (existing.some(snap => snap.exists() && snap.data().deleted !== true)) throw new Error("Uno de los cruces ya fue publicado. Revisá los partidos de la fecha.");
+    if (calendar.data()?.pollId) throw new Error("Esta fecha ya tiene votación. No se pueden agregar partidos.");
     const slots = { ...(calendar.data()?.slots || {}) };
     latestMatches.filter(match => Number(match.fechaNumero) === Number(draft.round)).forEach(match => {
       if (match.localId && !slots[match.localId]) slots[match.localId] = match.id;
@@ -184,6 +199,17 @@ export async function removeMatch(match, user) {
       ? doc(db, "fixtureCalendars", `${current.season}:${current.competition}:${current.divisionId}:${round}`) : null;
     const calendar = calendarRef ? await transaction.get(calendarRef) : null;
     if (calendar?.exists()) {
+      const pollId = calendar.data().pollId;
+      if (pollId) {
+        const pollRef = doc(db,"votacion",pollId);
+        const bookRef = doc(db,"pollCalendars",current.divisionId);
+        const [poll,book] = await Promise.all([transaction.get(pollRef),transaction.get(bookRef)]);
+        if (poll.exists()) transaction.update(pollRef,{
+          abierto:false, cancelada:true, cerradoEn:serverTimestamp(), avisoPendiente:false,
+          updatedBy:user.uid, revision:(poll.data().revision || 0)+1,
+        });
+        transaction.set(bookRef,{slots:(book.data()?.slots || []).filter(s=>s.id!==pollId)});
+      }
       const slots = { ...(calendar.data().slots || {}) };
       for (const teamId of [current.localId, current.visitanteId]) if (slots[teamId] === match.id) delete slots[teamId];
       transaction.set(calendarRef, { slots, updatedBy: user.uid, updatedAt: serverTimestamp() });
