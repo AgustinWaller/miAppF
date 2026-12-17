@@ -97,8 +97,9 @@ android {
 
         externalNativeBuild {
             cmake {
-                // Keep generated C++ object paths short enough for Windows builds.
-                arguments "-DCMAKE_OBJECT_PATH_MAX=180"
+                // Leave room for the target, hash and filename so CMake can shorten
+                // generated object paths for Ninja on Windows (MAX_PATH 260).
+                arguments "-DCMAKE_OBJECT_PATH_MAX=250"
             }
         }
 
