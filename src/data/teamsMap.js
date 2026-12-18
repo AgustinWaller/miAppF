@@ -1,4 +1,5 @@
 export const TEAMS_MAP = {
+  elparque: "El Parque",
   sancarlos: "San Carlos",
   nacional: "Nacional",
   semillero: "Semillero",

@@ -14,8 +14,8 @@ import {
 import { auth } from "../services/firebase";
 import { listenProfile } from "../services/profile";
 import NewsComposer from "../components/NewsComposer";
-import { shareContent } from "../utils/share";
-import { showMessage } from "../utils/userMessage";
+import { newsCard } from "../utils/share";
+import { useShareCard } from "../components/ShareCards";
 import { getNewsByDivision } from "../services/news";
 import { APP_COLORS } from "../theme/colors";
 import { TEAMS_MAP } from "../data/teamsMap";
@@ -55,6 +55,7 @@ const normalizeKey = (value) => {
 
 
 export default function NewsScreen({ route, navigation }) {
+  const shareCard = useShareCard();
   const initialTeamFilter = route?.params?.teamFilter ?? "";
   const [isAdmin, setIsAdmin] = useState(false);
   const [composing, setComposing] = useState(route?.params?.compose === true);
@@ -106,22 +107,7 @@ export default function NewsScreen({ route, navigation }) {
     sendNotificationByType(key, sample, { force: true });
   }, []);
 
-  const shareNewsItem = useCallback((item) => {
-    if (!item) return;
-    const title = item.title || item.titulo || "Noticia";
-    const date = formatDate(item.dateIso || item.date_iso);
-    const teamName = item.teamName || item.team || "";
-    const snippetSource = item.body || item.descripcion || "";
-    const snippet = snippetSource.length > 220 ? `${snippetSource.slice(0, 220)}...` : snippetSource;
-    const meta = [date, teamName].filter(Boolean).join(" • ");
-    const messageParts = [title];
-    if (meta) messageParts.push(meta);
-    if (snippet) messageParts.push(snippet);
-    shareContent({
-      title,
-      message: messageParts.join("\n"),
-    }).catch(() => showMessage("Error", "No se pudo compartir la noticia."));
-  }, []);
+  const shareNewsItem = item => shareCard(newsCard(item));
 
   const load = useCallback(async () => {
     try {

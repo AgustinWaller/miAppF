@@ -7,15 +7,14 @@ import {
   StyleSheet,
   TouchableOpacity,
   Image,
-  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
 } from "react-native";
 import { onAuthStateChanged } from "firebase/auth";
 import { Ionicons } from "@expo/vector-icons";
-import Constants from "expo-constants";
+
 import { LinearGradient } from "expo-linear-gradient";
-import { captureRef } from "react-native-view-shot";
+
 import { APP_COLORS } from "../theme/colors";
 import CommentThread from "../components/CommentThread";
 import { auth } from "../services/firebase";
@@ -25,7 +24,9 @@ import { listenMatchComments, addMatchComment } from "../services/comments";
 import { safeImage, FALLBACK_TEAM } from "../utils/images";
 import { getTeamsByDivision } from "../services/teams";
 import { showMessage } from "../utils/userMessage";
-import { shareContent } from "../utils/share";
+import { useShareCard } from "../components/ShareCards";
+import { getClubLogo } from "../assets/images";
+import { TEAMS_MAP } from "../data/teamsMap";
 
 const normalizeKey = (value) => {
   const raw = String(value || "");
@@ -61,12 +62,10 @@ function MatchDetail({route, match}) {
   const [commentText, setCommentText] = useState("");
   const [sending, setSending] = useState(false);
   const [teamDocs, setTeamDocs] = useState([]);
-  const shareCardRef = useRef(null);
+  const shareCard = useShareCard();
   const eventsListRef = useRef(null);
-  const [sharing, setSharing] = useState(false);
 
-  const appName = Constants.expoConfig?.name || "MiAppF";
-  const shareLink = Constants.expoConfig?.extra?.shareLink || (Platform.OS === "web" ? window.location.origin : "");
+  const appName = "Liga de Fútbol de Colonia";
 
   const playerMap = useMemo(() => {
     return new Map(
@@ -131,16 +130,16 @@ function MatchDetail({route, match}) {
 
   const localDoc = resolveTeamDoc(match.localId, match.local);
   const visitanteDoc = resolveTeamDoc(match.visitanteId, match.visitante);
-  const local = localDoc?.name || localDoc?.nombre || match.localName || match.local || "";
+  const local = localDoc?.name || localDoc?.nombre || match.localName || match.local || TEAMS_MAP[match.localId] || match.localId;
   const visitante =
-    visitanteDoc?.name || visitanteDoc?.nombre || match.visitanteName || match.visitante || "";
+    visitanteDoc?.name || visitanteDoc?.nombre || match.visitanteName || match.visitante || TEAMS_MAP[match.visitanteId] || match.visitanteId;
 
   const localLogo = safeImage(
-    localDoc?.logoUrl || localDoc?.logoURL || localDoc?.logo || "",
+    localDoc?.logoUrl || localDoc?.logoURL || localDoc?.logo || getClubLogo(match.localId),
     FALLBACK_TEAM
   );
   const visitanteLogo = safeImage(
-    visitanteDoc?.logoUrl || visitanteDoc?.logoURL || visitanteDoc?.logo || "",
+    visitanteDoc?.logoUrl || visitanteDoc?.logoURL || visitanteDoc?.logo || getClubLogo(match.visitanteId),
     FALLBACK_TEAM
   );
   const localKeywords = useMemo(
@@ -384,7 +383,7 @@ function MatchDetail({route, match}) {
   const headerComponent = (
     <>
       <View style={styles.scoreWrapper}>
-        <View ref={shareCardRef} collapsable={false}>
+        <View>
           <LinearGradient
             colors={[APP_COLORS.azulProfundo, APP_COLORS.azulMedio]}
             start={{ x: 0, y: 0 }}
@@ -418,16 +417,9 @@ function MatchDetail({route, match}) {
         <TouchableOpacity
           style={styles.shareResultButton}
           onPress={handleShareScore}
-          disabled={sharing}
         >
-          {sharing ? (
-            <ActivityIndicator color="#fff" />
-          ) : (
-            <>
-              <Ionicons name="share-social-outline" color="#fff" size={18} />
-              <Text style={styles.shareResultText}>Compartir resultado</Text>
-            </>
-          )}
+          <Ionicons name="share-social-outline" color="#fff" size={18} />
+          <Text style={styles.shareResultText}>Compartir resultado</Text>
         </TouchableOpacity>
       </View>
 
@@ -450,28 +442,14 @@ function MatchDetail({route, match}) {
       onSend={handleSend} sending={sending} targetId={match.id} formatDate={formatCommentDate} />
   );
 
-  async function handleShareScore() {
-    if (!shareCardRef.current) return;
-    try {
-      setSharing(true);
-      const message = `${appName} - ${local} ${match.golesLocal ?? "-"} - ${
-        match.golesVisitante ?? "-"
-      } ${visitante}${shareLink ? `\n${shareLink}` : ""}`;
-      const uri = Platform.OS === "web" ? null : await captureRef(shareCardRef, {
-        format: "png",
-        quality: 0.92,
-        result: "tmpfile",
-      });
-      await shareContent({
-        title: `${local} vs ${visitante}`,
-        message,
-        url: uri,
-      });
-    } catch (err) {
-      showMessage("Error", "No pudimos compartir el resultado.");
-    } finally {
-      setSharing(false);
-    }
+  function handleShareScore() {
+    shareCard({
+      kind:"Partido", title:matchLabel(match),
+      meta:[matchSchedule(match),match.enJuego ? "En juego" : match.hasResult ? "Finalizado" : "Programado"].filter(Boolean).join(" · "),
+      teams:[{name:local,logo:localLogo},{name:visitante,logo:visitanteLogo}],
+      score:match.hasResult ? match.golesLocal+" – "+match.golesVisitante : "vs.",
+      body:resolution(match) ? resolution(match)+" · "+(winner(match)===match.localId?local:visitante) : "",
+    });
   }
 
   return (
@@ -516,7 +494,7 @@ const styles = StyleSheet.create({
   scoreTeamLeft: { width: "32%", alignItems: "flex-start" },
   scoreTeamRight: { width: "32%", alignItems: "flex-end" },
   scoreTeamName: { color: "#fff", fontWeight: "700", fontSize: 14 },
-  scoreLogo: { width: 54, height: 54, borderRadius: 27, marginBottom: 6, backgroundColor: "#fff" },
+  scoreLogo: { width: 54, height: 54, borderRadius: 6, marginBottom: 6, backgroundColor: "#fff" },
   scoreNumbers: {
     flexDirection: "row",
     alignItems: "center",

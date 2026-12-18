@@ -15,8 +15,7 @@ import {
   Image,
   ScrollView,
 } from "react-native";
-import { shareContent } from "../utils/share";
-import { showMessage } from "../utils/userMessage";
+import { useShareCard } from "../components/ShareCards";
 import { APP_COLORS } from "../theme/colors";
 import { safeImage, FALLBACK_TEAM } from "../utils/images";
 
@@ -41,6 +40,7 @@ const STAT_FIELDS = [
 const STAT_CELL_WIDTH = 54;
 
 export default function StandingsScreen({ route }) {
+  const shareCard = useShareCard();
   const { width } = useWindowDimensions();
   const compact = width < 560;
   const [division, setDivision] = useState(route?.params?.division==="B"?"B":"A");
@@ -62,18 +62,11 @@ export default function StandingsScreen({ route }) {
 
   const shareStandings = useCallback(() => {
     if (!rows.length) return;
-    const payload = rows
-      .slice(0, 10)
-      .map(
-        (team, idx) =>
-          `${idx + 1}. ${team.name} - ${team.pts} pts (PJ ${team.pj}, GF ${team.gf}, GC ${team.gc})`
-      )
-      .join("\n");
-    shareContent({
-      title: `${title}`,
-      message: `${title}\n${payload}`,
-    }).catch(() => showMessage("Error", "No se pudo compartir la tabla."));
-  }, [rows, title]);
+    shareCard({kind:"Posiciones",title,rows:rows.map(team=>({
+      label:team.name, extra:team.pts+" pts",
+      detail:STAT_FIELDS.filter(field=>field.key!=="pts").map(field=>field.label+" "+team[field.key]).join(" · "),
+    }))});
+  }, [rows,title,shareCard]);
 
   const renderRow = ({ item, index }) => {
     const doc =
@@ -86,7 +79,7 @@ export default function StandingsScreen({ route }) {
     return (
       <View style={[styles.row, index % 2 === 0 ? styles.rowEven : styles.rowOdd]}>
         <View style={styles.teamCol}>
-          <Image source={logo} style={styles.teamLogo} />
+          <Image source={logo} style={styles.teamLogo} resizeMode="contain" />
           <View style={{ flex: 1 }}>
             <Text style={styles.teamName} numberOfLines={1}>
               {item.name}
@@ -121,7 +114,7 @@ export default function StandingsScreen({ route }) {
       >
         <View style={styles.compactMainRow}>
           <Text style={styles.compactPosition}>{index + 1}</Text>
-          <Image source={logo} style={styles.compactLogo} />
+          <Image source={logo} style={styles.compactLogo} resizeMode="contain" />
           <Text style={styles.compactTeamName} numberOfLines={1}>{item.name}</Text>
           <View style={styles.compactPoints}>
             <Text style={styles.compactPointsValue}>{item.pts}</Text>
@@ -290,7 +283,7 @@ const styles = StyleSheet.create({
   rowEven: { backgroundColor: APP_COLORS.blanco },
   rowOdd: { backgroundColor: APP_COLORS.fondo },
   teamCol: { flexDirection: "row", alignItems: "center", gap: 8, width: 220, flexShrink: 0 },
-  teamLogo: { width: 36, height: 36, borderRadius: 18, backgroundColor: APP_COLORS.blanco },
+  teamLogo: { width: 36, height: 36, borderRadius: 4, backgroundColor: APP_COLORS.blanco },
   teamName: { color: APP_COLORS.texto, fontWeight: "700", fontSize: 14, maxWidth: 170 },
   teamPos: { color: APP_COLORS.textoSecundario, fontSize: 11 },
   statCellWrapper: {
@@ -316,7 +309,7 @@ const styles = StyleSheet.create({
   compactCard: { backgroundColor: APP_COLORS.blanco, borderRadius: 16, padding: 12, marginBottom: 9, borderWidth: 1, borderColor: APP_COLORS.borde },
   compactMainRow: { flexDirection: "row", alignItems: "center", gap: 9 },
   compactPosition: { width: 22, color: APP_COLORS.campo, fontWeight: "800", textAlign: "center" },
-  compactLogo: { width: 36, height: 36, borderRadius: 18, backgroundColor: APP_COLORS.blanco },
+  compactLogo: { width: 36, height: 36, borderRadius: 4, backgroundColor: APP_COLORS.blanco },
   compactTeamName: { flex: 1, color: APP_COLORS.texto, fontWeight: "800", fontSize: 14 },
   compactPoints: { minWidth: 48, alignItems: "center", borderRadius: 11, backgroundColor: APP_COLORS.cielo, paddingVertical: 5, paddingHorizontal: 8 },
   compactPointsValue: { color: APP_COLORS.campo, fontSize: 18, fontWeight: "900" },

@@ -10,7 +10,7 @@ import {
   ScrollView,
   Image,
 } from "react-native";
-import { shareContent } from "../utils/share";
+import { useShareCard } from "../components/ShareCards";
 import { Ionicons } from "@expo/vector-icons";
 import {
   collection,
@@ -87,21 +87,6 @@ const resolveTeamLogo = (teamDoc, teamId) => {
   );
 };
 
-async function shareRanking(title, items) {
-  if (!items?.length) return;
-  const body = items
-    .map((item, idx) => `${idx + 1}. ${item.label || item.nombre} ${item.extra || ""}`.trim())
-    .join("\n");
-  try {
-    await shareContent({
-      title,
-      message: `${title}\n${body}`,
-    });
-  } catch {
-    // ignore
-  }
-}
-
 const SummarySection = ({ title, onShare, children }) => (
   <View style={styles.sectionCard}>
     <View style={styles.sectionCardHeader}>
@@ -109,6 +94,7 @@ const SummarySection = ({ title, onShare, children }) => (
       {onShare ? (
         <TouchableOpacity
           style={styles.sectionCardShare}
+          accessibilityRole="button" accessibilityLabel={"Compartir "+title}
           onPress={onShare}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
         >
@@ -160,6 +146,7 @@ function formatDate(value) {
 }
 
 export default function ExtrasScreen() {
+  const shareCard = useShareCard();
   const [division, setDivision] = useState("A");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -175,14 +162,10 @@ export default function ExtrasScreen() {
   const [playerMostVotes, setPlayerMostVotes] = useState(null);
   const [playerYearLeader, setPlayerYearLeader] = useState(null);
   const [teamRanking, setTeamRanking] = useState([]); // TOP 5 equipos mas votados (global)
-  const getShareHandler = useCallback((title, data, mapFn) => {
+  const getShareHandler = useCallback((title, data, mapFn, scope = "División "+division) => {
     if (!data?.length) return undefined;
-    return () =>
-      shareRanking(
-        title,
-        data.map((item, idx) => mapFn(item, idx))
-      );
-  }, []);
+    return () => shareCard({kind:"Ranking",title,meta:scope,rows:data.map(mapFn)});
+  }, [division,shareCard]);
   const load = useCallback(async () => {
     try {
       setLoading(true);
@@ -606,7 +589,7 @@ export default function ExtrasScreen() {
                 <View key={`open-${item.id}`} style={styles.listRow}>
                   <Text style={styles.rank}>{index + 1}</Text>
                   <View style={styles.listPlayerInfo}>
-                    <Image source={item.teamLogo} style={styles.listLogo} />
+                    <Image source={item.teamLogo} style={styles.listLogo} resizeMode="contain" />
                     <View style={{ flex: 1 }}>
                       <Text style={styles.rowName}>{item.nombre}</Text>
                       {!!item.equipo && <Text style={styles.rowSub}>{item.equipo}</Text>}
@@ -636,7 +619,7 @@ export default function ExtrasScreen() {
                 <View key={`votes-${item.id}`} style={styles.listRow}>
                   <Text style={styles.rank}>{index + 1}</Text>
                   <View style={styles.listPlayerInfo}>
-                    <Image source={item.teamLogo} style={styles.listLogo} />
+                    <Image source={item.teamLogo} style={styles.listLogo} resizeMode="contain" />
                     <View style={{ flex: 1 }}>
                       <Text style={styles.rowName}>{item.nombre}</Text>
                       {!!item.equipo && <Text style={styles.rowSub}>{item.equipo}</Text>}
@@ -666,7 +649,7 @@ export default function ExtrasScreen() {
                 <View key={`vp-${item.id}`} style={styles.listRow}>
                   <Text style={styles.rank}>{index + 1}</Text>
                   <View style={styles.listPlayerInfo}>
-                    <Image source={item.teamLogo} style={styles.listLogo} />
+                    <Image source={item.teamLogo} style={styles.listLogo} resizeMode="contain" />
                     <View style={{ flex: 1 }}>
                       <Text style={styles.rowName}>{item.nombre}</Text>
                       {!!item.equipo && <Text style={styles.rowSub}>{item.equipo}</Text>}
@@ -705,7 +688,7 @@ export default function ExtrasScreen() {
                   <View style={{ alignItems: "flex-end" }}>
                     <Text style={styles.rowValue}>{item.goles} goles</Text>
                     {item.teamLogo ? (
-                      <Image source={item.teamLogo} style={styles.miniLogo} />
+                      <Image source={item.teamLogo} style={styles.miniLogo} resizeMode="contain" />
                     ) : null}
                   </View>
                 </View>
@@ -723,7 +706,8 @@ export default function ExtrasScreen() {
               (item) => ({
                 label: item.nombre,
                 extra: `${item.votos} votos`,
-              })
+              }),
+              "Divisiones A y B"
             )}
           >
             {teamRanking.length ? (
@@ -731,7 +715,7 @@ export default function ExtrasScreen() {
                 <View key={t.id} style={styles.listRow}>
                   <Text style={styles.rank}>{i + 1}</Text>
                   <View style={styles.listPlayerInfo}>
-                    <Image source={t.teamLogo} style={styles.teamLogo} />
+                    <Image source={t.teamLogo} style={styles.teamLogo} resizeMode="contain" />
                     <Text style={styles.rowName}>{t.nombre}</Text>
                   </View>
                   <Text style={styles.rowValue}>{t.votos} votos</Text>
@@ -749,7 +733,7 @@ export default function ExtrasScreen() {
                   <Text style={styles.voteDate}>{vote.fecha || vote.id}</Text>
                   {vote.winners.map((w) => (
                     <View key={`${vote.id}-${w.id}`} style={styles.recentWinnerRow}>
-                      <Image source={w.teamLogo} style={styles.listLogo} />
+                      <Image source={w.teamLogo} style={styles.listLogo} resizeMode="contain" />
                       <View style={{ flex: 1 }}>
                         <Text style={styles.voteWinner}>{w.nombre}</Text>
                         {w.equipo ? (
@@ -838,15 +822,15 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   listPlayerInfo: { flexDirection: "row", alignItems: "center", flex: 1, gap: 10 },
-  listLogo: { width: 40, height: 40, borderRadius: 20, backgroundColor: APP_COLORS.blanco },
+  listLogo: { width: 40, height: 40, borderRadius: 4, backgroundColor: APP_COLORS.blanco },
   rank: { width: 28, textAlign: "center", fontWeight: "800", color: APP_COLORS.campo },
   rowName: { fontWeight: "700", color: APP_COLORS.texto },
   rowSub: { color: APP_COLORS.textoSecundario },
   rowValue: { fontWeight: "700", color: APP_COLORS.azulOscuro },
 
-  teamLogo: { width: 32, height: 32, marginRight: 8, borderRadius: 16, backgroundColor: APP_COLORS.blanco },
+  teamLogo: { width: 32, height: 32, marginRight: 8, borderRadius: 4, backgroundColor: APP_COLORS.blanco },
   playerAvatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: APP_COLORS.suave },
-  miniLogo: { width: 26, height: 26, marginTop: 6, borderRadius: 13, backgroundColor: APP_COLORS.suave },
+  miniLogo: { width: 26, height: 26, marginTop: 6, borderRadius: 4, backgroundColor: APP_COLORS.blanco },
 
   empty: { color: APP_COLORS.textoSecundario, textAlign: "center", marginVertical: 12 },
 

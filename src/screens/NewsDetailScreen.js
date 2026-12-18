@@ -14,7 +14,8 @@ import { auth } from "../services/firebase";
 import { addNewsComment, listenNewsComments } from "../services/comments";
 import { listenProfile } from "../services/profile";
 import { showMessage } from "../utils/userMessage";
-import { shareContent } from "../utils/share";
+import { newsCard } from "../utils/share";
+import { useShareCard } from "../components/ShareCards";
 
 function resolveDate(value) {
   if (!value) return "";
@@ -41,6 +42,7 @@ function formatCommentDate(value) {
 }
 
 export default function NewsDetailScreen({ route }) {
+  const shareCard = useShareCard();
   const news = route?.params?.news || {};
   const newsId = news.id || news.newsId;
   const title = news.title || news.titulo || "Noticia";
@@ -48,9 +50,6 @@ export default function NewsDetailScreen({ route }) {
   const body = news.body || news.descripcion || "";
   const teamName = news.teamName || news.team || "";
   const imageUrl = news.image_url || news.imageURL || news.imageUrl || "";
-  const snippet = body.length > 280 ? `${body.slice(0, 280)}...` : body;
-  const meta = [date, teamName].filter(Boolean).join(" · ");
-  const sharePayload = [title, meta, snippet].filter(Boolean).join("\n");
 
   const [user, setUser] = useState(() => auth.currentUser);
   const [profile, setProfile] = useState(null);
@@ -81,7 +80,7 @@ export default function NewsDetailScreen({ route }) {
     }, () => { setCommentsError(true); setCommentsLoading(false); });
   }, [newsId]);
 
-  const handleShare = () => shareContent({ title, message: sharePayload }).catch(() => showMessage("Error", "No se pudo compartir la noticia."));
+  const handleShare = () => shareCard(newsCard(news));
 
   const handleSend = async () => {
     const text = commentText.trim();

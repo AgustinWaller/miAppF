@@ -38,6 +38,7 @@ import FansRankingScreen from "./src/screens/FansRankingScreen";
 import FavoriteTeamScreen from "./src/screens/FavoriteTeamScreen";
 
 import { APP_COLORS } from "./src/theme/colors";
+import ShareCards from "./src/components/ShareCards";
 import RootErrorBoundary from "./src/components/RootErrorBoundary";
 import { addFavoriteTeam, loadFavoriteTeams, subscribeFavorites } from "./src/utils/favoritesStorage";
 import { getFavoriteTeam } from "./src/services/teamFavorites";
@@ -240,7 +241,7 @@ export default function App() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <RootErrorBoundary>
-          <NavigationContainer theme={navTheme}>
+          <ShareCards><NavigationContainer theme={navTheme}>
             <Stack.Navigator
               screenOptions={({ navigation }) => ({
                 headerLeft: Platform.OS === "web" && navigation.canGoBack() ? () => (
@@ -282,7 +283,7 @@ export default function App() {
               )}
               <Stack.Screen name="Demo" component={DemoLeagueScreen} options={{ title:"Demostración" }} />
             </Stack.Navigator>
-          </NavigationContainer>
+          </NavigationContainer></ShareCards>
         </RootErrorBoundary>
       </SafeAreaProvider>
       <StatusBar style="light" />

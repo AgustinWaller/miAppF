@@ -1,26 +1,27 @@
 ﻿// Local image helpers for club logos and player photos (escudos locales)
-// Usa los archivos en src/assets/clubs mapeados por team_id (minusculas, sin acentos)
+// Escudos sobre fondo blanco, indexados por el identificador del club.
 
 const defaultClub = require('./placeholders/club.png');
 const defaultPlayer = require('./placeholders/player.png');
 
 export const clubLogos = {
-  sancarlos: require('./clubs/sancarlos.png'),
-  juventud: require('./clubs/juventud.png'),
-  horqueta: require('./clubs/horqueta.png'),
-  elgeneral: require('./clubs/elgeneral.jpeg'),
-  artesano: require('./clubs/artesano.jpeg'),
-  maracana: require('./clubs/maracana.png'),
-  barriosur: require('./clubs/barriosur.png'),
-  progreso: require('./clubs/progreso.jpeg'),
-  sanpedro: require('./clubs/sanpedro.jpeg'),
-  central: require('./clubs/central.png'),
-  huracan: require('./clubs/huracan.jpeg'),
-  semillero: require('./clubs/semillero.jpg'),
-  sarandi: require('./clubs/sarandi.jpeg'),
-  nacional: require('./clubs/nacional.png'),
-  penarol: require('./clubs/penarol.jpg'),
-  "peñarol": require('./clubs/penarol.jpg'),
+  elparque: require("./club-badges/elparque.png"),
+  sancarlos: require('./club-badges/sancarlos.png'),
+  juventud: require('./club-badges/juventud.png'),
+  horqueta: require('./club-badges/horqueta.png'),
+  elgeneral: require('./club-badges/elgeneral.png'),
+  artesano: require('./club-badges/artesano.png'),
+  maracana: require('./club-badges/maracana.png'),
+  barriosur: require('./club-badges/barriosur.png'),
+  progreso: require('./club-badges/progreso.png'),
+  sanpedro: require('./club-badges/sanpedro.png'),
+  central: require('./club-badges/central.png'),
+  huracan: require('./club-badges/huracan.png'),
+  semillero: require('./club-badges/semillero.png'),
+  sarandi: require('./club-badges/sarandi.png'),
+  nacional: require('./club-badges/nacional.png'),
+  penarol: require('./club-badges/penarol.png'),
+  "peñarol": require('./club-badges/penarol.png'),
 };
 
 export const playerPhotos = {

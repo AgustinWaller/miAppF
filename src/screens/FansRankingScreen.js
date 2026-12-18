@@ -30,7 +30,7 @@ const s = StyleSheet.create({
   activeText: { color: APP_COLORS.blanco },
   row: { flexDirection: "row", alignItems: "center", gap: 12, padding: 12, backgroundColor: APP_COLORS.blanco, borderWidth: 1, borderColor: APP_COLORS.borde, borderRadius: 15, marginBottom: 8 },
   rank: { color: APP_COLORS.campo, fontWeight: "800", width: 22, textAlign: "center" },
-  crestWrap: { backgroundColor: APP_COLORS.suave, width: 44, height: 44, borderRadius: 22, justifyContent: "center", alignItems: "center" },
+  crestWrap: { backgroundColor: "#fff", width: 44, height: 44, borderRadius: 22, justifyContent: "center", alignItems: "center" },
   crest: { width: 36, height: 36 },
   name: { color: APP_COLORS.texto, fontWeight: "800", flex: 1 },
   stars: { color: APP_COLORS.azulOscuro, fontWeight: "800", paddingVertical: 5, paddingHorizontal: 8, borderRadius: 8, backgroundColor: APP_COLORS.cielo },
