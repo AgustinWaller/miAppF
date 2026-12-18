@@ -5,9 +5,16 @@ import { NAMES, ORDER } from "../utils/season";
 import { createDemoLeague, demoRound, demoSeason } from "../data/demoLeague";
 import { calculateVoteHistory } from "../utils/voteHistory";
 import { currentVoteRanking, historicVoteRankings } from "../utils/voteRanking";
+import GroupedPicker from "../components/GroupedPicker";
 import VoteRankingTable from "../components/VoteRankingTable";
 import PollWinners from "../components/PollWinners";
 import { scorerRanking } from "../utils/scorers";
+
+const sections = [
+  {title:"Campeonato", options:["Resultados","Tabla","Temporada"]},
+  {title:"Jugadores e hinchas", options:["Votaciones","Rankings de votación","Equipos","Favoritos","Goleadores"]},
+  {options:["Noticias"]}
+].map(group=>({...group,options:group.options.map(label=>({label,value:label}))}));
 
 export default function DemoLeagueScreen() {
   const [division, setDivision] = useState("A");
@@ -15,12 +22,19 @@ export default function DemoLeagueScreen() {
   const [round, setRound] = useState(7);
   const [showAllVotes, setShowAllVotes] = useState(false);
   const [teamId, setTeamId] = useState(null);
+  const [voteTeam,setVoteTeam] = useState(null);
+  const [candidate,setCandidate] = useState(null);
+  const resetSelection = () => { setVoteTeam(null); setCandidate(null); };
   const [practice,setPractice] = useState({});
   const [favorite,setFavorite]=useState(null);
   const state=practice[division] || {};
   const update=fn=>setPractice(prev=>({...prev,[division]:fn(prev[division] || {})}));
   const league=useMemo(()=>demoRound(division,practice[division] || {}),[division,practice]);
   const {match}=league;
+  const participating = new Set(league.matches.filter(game=>game.fechaNumero===7).flatMap(game=>[game.localId,game.visitanteId]));
+  const voteClubs = league.teams.filter(club=>participating.has(club.id));
+  const roster = league.players.filter(player=>player.teamId===voteTeam);
+  const options = rows=>[{options:rows.map(row=>({value:row.id,label:row.name}))}];
   const example=useMemo(demoSeason,[]);
   const titleName=id=>example.teams.find(t=>t.id===id)?.name;
   const favoriteRanking = useMemo(() => [...createDemoLeague("A").favorites, ...createDemoLeague("B").favorites]
@@ -49,9 +63,9 @@ export default function DemoLeagueScreen() {
   }, [league]);
 
   return <ScrollView style={styles.background} contentContainerStyle={styles.content}>
-    <View style={styles.notice}><Text style={styles.noticeTitle}>DEMOSTRACIÓN · DATOS FICTICIOS</Text><Text style={styles.noticeText}>Todo queda en esta pantalla. Al salir se descartan los cambios.</Text><Pressable onPress={()=>{setPractice({});setFavorite(null);setRound(7);setTab("Resultados");setDivision("A");setTeamId(null);}}><Text style={[styles.noticeTitle,{marginTop:11}]}>Reiniciar demo</Text></Pressable></View>
-    <View style={styles.buttons}>{["A", "B"].map(d => <Pressable key={d} style={[styles.button, division === d && styles.selected]} onPress={() => { setDivision(d); setTeamId(null); }}><Text style={[styles.buttonText, division === d && styles.selectedText]}>División {d}</Text></Pressable>)}</View>
-    <View style={styles.buttons}>{["Resultados", "Tabla", "Equipos", "Votaciones", "Favoritos", "Goleadores", "Temporada", "Noticias"].map(item => <Pressable key={item} style={[styles.button, tab === item && styles.selected]} onPress={() => setTab(item)}><Text style={[styles.buttonText, tab === item && styles.selectedText]}>{item}</Text></Pressable>)}</View>
+    <View style={styles.notice}><Text style={styles.noticeTitle}>DEMOSTRACIÓN · DATOS FICTICIOS</Text><Text style={styles.noticeText}>Todo queda en esta pantalla. Al salir se descartan los cambios.</Text><Pressable onPress={()=>{resetSelection();setPractice({});setFavorite(null);setRound(7);setTab("Resultados");setDivision("A");setTeamId(null);}}><Text style={[styles.noticeTitle,{marginTop:11}]}>Reiniciar demo</Text></Pressable></View>
+    <View style={styles.buttons}>{["A", "B"].map(d => <Pressable key={d} style={[styles.button, division === d && styles.selected]} onPress={() => { resetSelection();setDivision(d); setTeamId(null); }}><Text style={[styles.buttonText, division === d && styles.selectedText]}>División {d}</Text></Pressable>)}</View>
+    <View style={{marginTop:10}}><GroupedPicker label="Sección de la demo" groups={sections} value={tab} onChange={setTab}/></View>
     {tab==="Temporada" && <View style={styles.card}>
       <Text style={styles.title}>Ejemplo de temporada completa</Text>
       <Text style={styles.note}>Escenario independiente de tu práctica de marcador. Las series y los resultados son ficticios.</Text>
@@ -96,14 +110,25 @@ export default function DemoLeagueScreen() {
       <Text style={styles.heading}>{team.name} · 20 jugadores</Text>
       {league.players.filter(p => p.teamId === team.id).map(p => <View key={p.id} style={styles.line}><Text style={styles.strong}>{p.name}</Text><Text style={styles.note}>{goalsByPlayer.get(p.id) || 0} goles · {totals[p.id]?.votos || 0} votos acumulados</Text></View>)}
     </View>}
-    {tab === "Votaciones" && <><View style={styles.card}><Text style={styles.title}>Fecha 7 · Jugador de la fecha</Text>
-      {!state.closed ? <Text style={styles.note}>Finalizá el partido en Resultados para abrir la votación.</Text> : <>
-        {state.vote ? <Text style={styles.heading}>Ya votaste por {playerNames.get(state.vote)}</Text> :
-          [match.localId,match.visitanteId].map(id=><Pressable key={id} style={[styles.button,{marginVertical:6}]} onPress={()=>update(p=>p.vote?p:{...p,vote:id+"-p0"})}>
-            <Text style={styles.buttonText}>Votar a {playerNames.get(id+"-p0")} · {names.get(id)}</Text>
-          </Pressable>)}
-        <VoteRankingTable rows={currentRanking} />
-      </>}</View><View style={styles.card}><Text style={styles.title}>Ranking acumulado</Text>
+    {tab === "Votaciones" && <View style={styles.card}>
+      <Text style={styles.note}>Apertura · División {division} · Fecha 7</Text>
+      <Text style={styles.title}>Jugador de la fecha</Text>
+      {!state.closed ? <>
+        <Text style={styles.note}>Queda un partido en juego. Al finalizarlo se abre la votación para los cuatro partidos de la fecha.</Text>
+        <Pressable style={styles.button} onPress={()=>{setRound(7);setTab("Resultados");}}><Text style={styles.buttonText}>Ver partido en juego</Text></Pressable>
+      </> : state.vote ? <>
+        <Text style={styles.heading}>Ya votaste por {playerNames.get(state.vote)}</Text>
+        <Text style={styles.note}>{names.get(league.players.find(player=>player.id===state.vote)?.teamId)}</Text>
+        <VoteRankingTable rows={currentRanking}/>
+      </> : <View style={{gap:12,marginTop:14}}>
+        <GroupedPicker label="Elegí el equipo" value={voteTeam} groups={options(voteClubs)} onChange={id=>{setVoteTeam(id);setCandidate(null);}}/>
+        {voteTeam && <GroupedPicker label="Elegí el jugador" value={candidate} groups={options(roster)} onChange={setCandidate}/>}
+        {candidate && <Pressable accessibilityRole="button" style={[styles.button,styles.selected]} onPress={()=>update(p=>p.closed && !p.vote ? {...p,vote:candidate} : p)}>
+          <Text style={[styles.buttonText,styles.selectedText]}>Confirmar voto por {playerNames.get(candidate)}</Text>
+        </Pressable>}
+      </View>}
+    </View>}
+    {tab === "Rankings de votación" && <><View style={styles.card}><Text style={styles.title}>Ranking acumulado</Text>
       <Text style={styles.heading}>Más veces jugador de la fecha</Text><VoteRankingTable rows={rankings.awards} showAwards />
       <Text style={styles.heading}>Más votos acumulados</Text><VoteRankingTable rows={rankings.votes} />
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: showAllVotes }} onPress={() => setShowAllVotes(value => !value)} style={{ paddingVertical: 14 }}><Text style={{ color: APP_COLORS.campo, fontWeight: "800" }}>{showAllVotes ? "Mostrar top 5" : "Ver todos los jugadores votados"}</Text></Pressable>

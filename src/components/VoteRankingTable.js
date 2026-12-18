@@ -11,7 +11,7 @@ export default function VoteRankingTable({ rows, showAwards = false, teams = [] 
       <Text style={[styles.rank, styles.headerText]}>#</Text>
       <Text style={[styles.player, styles.headerText]}>Jugador</Text>
       <Text style={[styles.team, styles.headerText, styles.center]}>Equipo</Text>
-      {showAwards && <Text style={[styles.number, styles.headerText]}>Veces elegido</Text>}
+      {showAwards && <Text style={[styles.number, styles.headerText]}>Premios</Text>}
       <Text style={[styles.number, styles.headerText]}>Votos</Text>
     </View>
     {rows.map((player, index) => {

@@ -1,6 +1,6 @@
-import CompetitionPicker from "../components/CompetitionPicker";
+import GroupedPicker from "../components/GroupedPicker";
 import {ORDER, CUPS, matchLabel, matchSchedule, resolution} from "../utils/season";
-import React, { useEffect, useState, useMemo, useCallback } from "react";
+import React, { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import {
   View,
   Text,
@@ -21,13 +21,25 @@ import { getPlayersByDivision } from "../services/players";
 import { getTeamsByDivision } from "../services/teams";
 import { safeImage, FALLBACK_TEAM } from "../utils/images";
 
+const tournaments = [
+  {options:[{value:"all",label:"Todos los partidos"}]},
+  {title:"Campeonato de liga",options:[
+    {value:"apertura",label:"Apertura"},{value:"clausura",label:"Clausura"},
+    {value:"anual",label:"Tabla anual"},{value:"finales",label:"Finales"}
+  ]},
+  {title:"Copas",options:[
+    {value:"supercopa",label:"Supercopa de Colonia"},{value:"copa",label:"Copa Colonia"},{value:"recopa",label:"Recopa de Colonia"}
+  ]}
+];
 export default function MatchesScreen({ route, navigation }) {
   const routeDivision = route?.params?.division ?? "A";
-  const [division, setDivision] = useState(routeDivision);
-  const [competition,setCompetition] = useState(route?.params?.competition || "all");
+  const [leagueDivision,setDivision] = useState(routeDivision==="B" ? "B" : "A");
+  const [competition,setCompetition] = useState(ORDER.includes(route?.params?.competition) ? route.params.competition : "all");
+  const division = CUPS.includes(competition) ? "AB" : leagueDivision;
   const select = c=>{
+    if (c==="anual") { navigation.setParams({section:"posiciones",division:leagueDivision,competition:"anual"}); return; }
     setCompetition(c); setSelectedFecha("ALL");
-    setDivision(d=>CUPS.includes(c)?"AB":d==="AB"?"A":d);
+
   };
   const [rows, setRows] = useState([]);
   const [players, setPlayers] = useState([]);
@@ -37,7 +49,9 @@ export default function MatchesScreen({ route, navigation }) {
   const [selectedFecha, setSelectedFecha] = useState("ALL");
   const [fechaPickerVisible, setFechaPickerVisible] = useState(false);
 
+  const loadVersion = useRef(0);
   const load = useCallback(async () => {
+    const version = ++loadVersion.current;
     try {
       setLoading(true);
       setError("");
@@ -46,29 +60,30 @@ export default function MatchesScreen({ route, navigation }) {
         getPlayersByDivision(division),
         getTeamsByDivision(division),
       ]);
-      console.log(`[matches] div=${division} items=${data.length}`);
+      if (version !== loadVersion.current) return;
       setRows(data);
       setPlayers(playersList);
       setTeams(teamsList);
     } catch (e) {
+      if (version !== loadVersion.current) return;
       console.error("Matches load error:", e);
       setError("Error al cargar");
       setRows([]);
       setPlayers([]);
       setTeams([]);
     } finally {
-      setLoading(false);
+      if (version === loadVersion.current) setLoading(false);
     }
   }, [division]);
 
-  useFocusEffect(useCallback(() => { load(); }, [load]));
+  useFocusEffect(useCallback(() => { load(); return () => { loadVersion.current++; }; }, [load]));
   useFocusEffect(useCallback(() => listenMatchesByDivision(division, setRows, error => {
     console.error("Matches live update error", error);
     setError("No pudimos actualizar los partidos.");
   }), [division]));
   useEffect(() => { setSelectedFecha("ALL"); }, [division]);
 
-  useEffect(() => { setDivision(routeDivision); setCompetition(route?.params?.competition || "all"); }, [routeDivision,route?.params?.competition]);
+  useEffect(() => { setDivision(routeDivision==="B"?"B":"A"); setCompetition(ORDER.includes(route?.params?.competition) ? route.params.competition : "all"); }, [routeDivision,route?.params?.competition]);
 
   const teamsMap = useMemo(() => new Map(teams.map((team) => [team.id, team])), [teams]);
   const playersById = useMemo(() => new Map(players.map((player) => [String(player.id), player])), [players]);
@@ -163,7 +178,7 @@ export default function MatchesScreen({ route, navigation }) {
 
   return (
     <View style={styles.container}>
-      <CompetitionPicker items={["all",...ORDER]} value={competition} onChange={select}/>
+      <View style={{marginHorizontal:16,marginTop:14}}><GroupedPicker label="Competencia" groups={tournaments} value={competition} onChange={select}/></View>
       <View style={styles.switchRow}>
         {division!=="AB" && ["A", "B"].map((d) => (
           <TouchableOpacity
