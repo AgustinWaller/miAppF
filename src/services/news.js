@@ -1,5 +1,5 @@
 import { db } from "./firebase";
-import { collection, getDocs } from "firebase/firestore";
+import { collection, getDocs, addDoc, serverTimestamp } from "firebase/firestore";
 
 function normalizeNews(raw, id) {
   const r = { id, ...raw };
@@ -19,6 +19,15 @@ export async function getNewsByDivision(divisionId = "A") {
   const snap = await getDocs(collection(db, "news"));
   const all = snap.docs.map(d => normalizeNews(d.data(), d.id));
   return all
-    .filter(n => (n.divisionId || "A") === divisionId)
-    .sort((a, b) => String(b.dateIso).localeCompare(String(a.dateIso)));
+    .filter(n => divisionId === "AB" || n.divisionId === divisionId)
+    .sort((a, b) => String(b.dateIso).localeCompare(String(a.dateIso)) || (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
+}
+
+export function publishTeamNews(team, title, body, imageUrl) {
+  const dateIso = new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString().slice(0,10);
+  return addDoc(collection(db, "news"), {
+    teamId: team.id, divisionId: team.divisionId,
+    title: title.trim(), body: body.trim(), imageUrl: imageUrl.trim(),
+    dateIso, createdAt: serverTimestamp(),
+  });
 }

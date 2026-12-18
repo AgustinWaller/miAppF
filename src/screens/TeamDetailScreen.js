@@ -180,7 +180,7 @@ export default function TeamDetailScreen({ route }) {
         const newsForTeam = newsList
           .filter((news) => {
             const newsTeam = normalizeKey(news.teamId);
-            if (newsTeam && teamKeys.includes(newsTeam)) return true;
+            if (newsTeam) return teamKeys.includes(newsTeam);
             const text = `${news.title || ""} ${news.body || ""}`.toLowerCase();
             return teamKeys.some((key) => key && text.includes(key));
           })
@@ -273,6 +273,11 @@ export default function TeamDetailScreen({ route }) {
 
       </>}
       {section === "Noticias" && <><Text style={styles.subtitle}>Noticias del equipo</Text>
+      {profile?.role==="admin" && auth.currentUser?.emailVerified && <TouchableOpacity accessibilityRole="button"
+        onPress={()=>navigation.push("News",{teamFilter:teamId,compose:true})}
+        style={{alignSelf:"flex-start",backgroundColor:APP_COLORS.campo,borderRadius:10,padding:10,marginBottom:8}}>
+        <Text style={{color:"white",fontWeight:"800"}}>Publicar noticia</Text>
+      </TouchableOpacity>}
       {teamNews.length ? (
         teamNews.map((news) => {
           const imageUrl = news.image_url || news.imageUrl || news.imageURL || "";

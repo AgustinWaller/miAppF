@@ -11,6 +11,9 @@ import {
   Switch,
   Platform,
 } from "react-native";
+import { auth } from "../services/firebase";
+import { listenProfile } from "../services/profile";
+import NewsComposer from "../components/NewsComposer";
 import { shareContent } from "../utils/share";
 import { showMessage } from "../utils/userMessage";
 import { getNewsByDivision } from "../services/news";
@@ -50,10 +53,17 @@ const normalizeKey = (value) => {
   return raw.toLowerCase();
 };
 
-const DIVISIONS = ["A", "B"];
 
 export default function NewsScreen({ route, navigation }) {
   const initialTeamFilter = route?.params?.teamFilter ?? "";
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [composing, setComposing] = useState(route?.params?.compose === true);
+  const [confirmation, setConfirmation] = useState("");
+  useEffect(() => listenProfile(auth.currentUser?.uid, profile => {
+    const allowed = auth.currentUser?.emailVerified && profile?.role === "admin";
+    setIsAdmin(!!allowed);
+    if (!allowed) setComposing(false);
+  }), []);
   const [rows, setRows] = useState([]);
   const [teamFilter, setTeamFilter] = useState(initialTeamFilter);
   const [loading, setLoading] = useState(true);
@@ -117,21 +127,7 @@ export default function NewsScreen({ route, navigation }) {
     try {
       setLoading(true);
       setError("");
-      const perDivision = await Promise.all(
-        DIVISIONS.map(async (divKey) => {
-          const data = await getNewsByDivision(divKey);
-          return data.map((item) => ({
-            ...item,
-            divisionId: item.divisionId || divKey,
-          }));
-        })
-      );
-      const merged = perDivision
-        .flat()
-        .sort((a, b) =>
-          String(b.dateIso || b.date_iso || "").localeCompare(String(a.dateIso || a.date_iso || ""))
-        );
-      setRows(merged);
+      setRows(await getNewsByDivision("AB"));
     } catch (e) {
       console.error("News load error:", e);
       setError("Error al cargar");
@@ -174,7 +170,7 @@ export default function NewsScreen({ route, navigation }) {
     if (!normalizedTeamFilter) return items;
     return items.filter((item) => {
       const newsTeam = normalizeKey(item.teamId);
-      if (newsTeam && newsTeam === normalizedTeamFilter) return true;
+      if (newsTeam) return newsTeam === normalizedTeamFilter;
       const text = `${item.title || ""} ${item.body || ""}`.toLowerCase();
       return normalizedTeamFilter && text.includes(normalizedTeamFilter);
     });
@@ -185,10 +181,24 @@ export default function NewsScreen({ route, navigation }) {
     return TEAMS_MAP[normalizedTeamFilter] || teamFilter;
   }, [normalizedTeamFilter, teamFilter]);
 
+  if (isAdmin && composing) {
+    return <NewsComposer initialTeam={teamFilter} onCancel={()=>setComposing(false)}
+      onPublished={team=>{
+        setComposing(false);
+        if (teamFilter) setTeamFilter(team.id);
+        setConfirmation("Noticia publicada para " + team.name + ".");
+        load();
+      }}/>;
+  }
   return (
     <View style={styles.container}>
       <View style={styles.headerRow}>
         <Text style={styles.screenTitle}>Noticias</Text>
+        {isAdmin && <TouchableOpacity accessibilityRole="button"
+          style={{paddingVertical:10,paddingHorizontal:14,borderRadius:10,backgroundColor:APP_COLORS.campo}}
+          onPress={()=>{setConfirmation("");setComposing(true);}}>
+          <Text style={{color:"white",fontWeight:"800"}}>Publicar noticia</Text>
+        </TouchableOpacity>}
         {Platform.OS !== "web" && <TouchableOpacity
           style={styles.notificationButton}
           onPress={() => setPrefsVisible(true)}
@@ -197,6 +207,7 @@ export default function NewsScreen({ route, navigation }) {
           <Text style={styles.notificationIcon}>🔔</Text>
         </TouchableOpacity>}
       </View>
+      {!!confirmation && <Text accessibilityLiveRegion="polite" style={styles.filterText}>{confirmation}</Text>}
       {normalizedTeamFilter ? (
         <View style={styles.filterBanner}>
           <Text style={styles.filterText}>
